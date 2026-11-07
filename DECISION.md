@@ -32,26 +32,33 @@ SlideOS is a full-stack, AI-powered presentation engineering platform. Unlike st
 
 # 3. Decision Log ("Why This, Not That")
 
-### 3.1. Agent Interaction: In-Canvas Copilot with Tool Calling vs Generic Chatbot
+### 3.1. Theme Design Systems vs Static Color Palettes (Lattice/Open Slide Inspired)
+- **Decision**: Elevate themes from static palette/font objects into full **Theme Design Systems & Recipes** paired with a 3-slide live runnable demo deck and an in-editor Design Studio (`DesignPanel.jsx` + `ThemePreviewDialog.jsx`).
+- **Why**: Conventional presentation tools treat themes as flat color/font swatches. When users switch to dark or editorial themes, cards often retain generic gray boxes or unreadable text. In SlideOS, every theme now defines dual-mode palettes (Light & Dark), custom card styling (radii, borders, surface tints), decorative motifs, and canonical live demo slides (`title-slide`, `modern` cards, `quote`).
+- **Trade-Off**:
+  - *Pros*: Executive-grade visual polish across all 12 themes; users preview live rendered 16:9 slides before committing; instant Light $\leftrightarrow$ Dark mode switch; 100% parity with PPTX export.
+  - *Cons*: Slight increase in theme configuration size. Mitigated by `resolveTheme()` which automatically provides safe defaults for legacy decks.
+
+### 3.2. Agent Interaction: In-Canvas Copilot with Tool Calling vs Generic Chatbot
 - **Decision**: Embed an interactive Copilot sidebar directly inside `PresentationView.jsx` equipped with structured tool-calling capabilities.
 - **Why**: Traditional slide tools either lack AI after the initial generation or provide a disconnected chat bubble that cannot touch the canvas. SlideOS Copilot has full contextual awareness of the active slide index, theme, and full slide graph, allowing users to issue surgical editing instructions (*"Turn slide 3 into a timeline roadmap"*).
 - **Alternatives Evaluated**:
   - *Standard Chat Window*: Emits plain text suggestions that the user must manually copy-paste into slides. High cognitive load. Rejected.
   - *Full-Deck Re-generation Only*: Re-running generation wipes manual user customizations. Rejected.
 
-### 3.2. Execution Feedback: Optimistic Auto-Apply + Ctrl+Z Undo vs Modal Diff Confirmation
+### 3.3. Execution Feedback: Optimistic Auto-Apply + Ctrl+Z Undo vs Modal Diff Confirmation
 - **Decision**: Auto-apply agent changes immediately to the canvas while triggering a toast notification indicating `Ctrl+Z to undo`.
 - **Why**: In modern developer tools (e.g. Cursor, modern IDEs), intrusive modal dialogs that require users to inspect and approve every minor edit create immense friction. Because SlideOS has a robust bounded undo stack (`useUndoHistory`), optimistic application is instant, delightful, and completely safe.
 - **Alternatives Evaluated**:
   - *Mandatory Side-by-Side Diff Modals*: Slows down rapid iterative presentation design. Rejected.
 
-### 3.3. AI Engine Cost Model: 100% Free Groq / Ollama Tier vs Paid Closed APIs
+### 3.4. AI Engine Cost Model: 100% Free Groq / Ollama Tier vs Paid Closed APIs
 - **Decision**: Power the agent using Groq's high-speed free tier with a 1-click option to connect to local Ollama models or custom endpoints.
 - **Why**: Eliminates monetary barriers for end users and developers. Presentation generation and real-time editing should not cost \$20/month. Groq delivers sub-second inference speeds (critical for responsive in-canvas agent interactions) at zero cost.
 - **Alternatives Evaluated**:
   - *OpenAI GPT-4o Direct*: High token costs per slide generation ($0.05–$0.15/deck) and 4x–8x higher latency. Rejected.
 
-### 3.4. Deck Evaluation: Autonomous Heuristic & Persona Auditor vs Generic Text Feedback
+### 3.5. Deck Evaluation: Autonomous Heuristic & Persona Auditor vs Generic Text Feedback
 - **Decision**: Built the "Pitch Doctor" service that combines deterministic metric calculations (layout diversity index, text density penalties, narrative pacing checks) with simulated persona reviews (VC Investor, Executive).
 - **Why**: Presentations fail for predictable reasons: visual monotony (too many bullet lists in a row), text overload (>5 bullets), and lack of outcome-driven titles. Combining heuristics with 1-click fix actions provides measurable quality improvements.
 
