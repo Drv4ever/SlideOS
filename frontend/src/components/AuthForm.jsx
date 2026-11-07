@@ -1,63 +1,36 @@
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Input } from "./ui/input";
+import { Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
 import { Button } from "./ui/button";
-import { Label } from "./ui/label";
+import { claimGuestDecks } from "../services/presentationService";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
-export function AuthForm({ onAuthSuccess, theme, isModal = false }) {
-  const [mode, setMode] = useState("login");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+export function AuthForm({ onAuthSuccess, onDismiss, theme, isModal = false }) {
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
 
-  const palette = theme?.colors || {
-    primary: "#0078d4",
-    accent: "#ffb900",
-    background: "#ffffff",
-    surface: "#f3f2f1",
-    text: "#201f1e",
-  };
-
-  const handleAuthSuccess = (data) => {
+  const handleAuthSuccess = async (data) => {
     localStorage.setItem("token", data.token);
     localStorage.setItem("user", JSON.stringify(data.user));
-    onAuthSuccess(data.user);
-  };
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-
+    
+    // Automatically claim any guest decks created locally
     try {
-      const endpoint = mode === "login" ? "login" : "register";
-      const payload =
-        mode === "login" ? { email, password } : { name, email, password };
+      await claimGuestDecks();
+    } catch (e) {
+      console.warn("Failed to claim guest decks:", e);
+    }
 
-      const res = await fetch(`${API_BASE_URL}/auth/${endpoint}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.message || "Authentication failed");
-      }
-
-      handleAuthSuccess(data);
-    } catch (error) {
-      alert(error.message || "Authentication failed");
-    } finally {
-      setLoading(false);
+    window.dispatchEvent(new CustomEvent("auth-state-changed", { detail: data.user }));
+    window.dispatchEvent(new CustomEvent("refresh-sidebar-decks"));
+    if (onAuthSuccess) {
+      onAuthSuccess(data.user);
     }
   };
 
-  const handleGoogle = async (credentialResponse) => {
+  const handleGoogleSuccess = async (credentialResponse) => {
     setLoading(true);
+    setErrorMsg(null);
     try {
       const res = await fetch(`${API_BASE_URL}/auth/google`, {
         method: "POST",
@@ -70,155 +43,100 @@ export function AuthForm({ onAuthSuccess, theme, isModal = false }) {
         throw new Error(data?.message || "Google sign-in failed");
       }
 
-      handleAuthSuccess(data);
+      await handleAuthSuccess(data);
     } catch (error) {
-      alert(error.message || "Google sign-in failed");
+      console.error("Google sign-in error:", error);
+      setErrorMsg(error.message || "Google sign-in failed. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div className={`w-full flex justify-center items-center select-none font-jakarta ${isModal ? '' : 'py-12 px-4'}`}>
-      <div className={`w-full ${isModal ? 'bg-transparent' : 'max-w-sm border border-slate-200/80 bg-white p-6 rounded-2xl shadow-[0_20px_50px_rgba(15,23,42,0.06)] relative'}`}>
-        {!isModal && <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-orange-500 to-cyan-400" />}
-        
-        {/* Tab Selection */}
-        <div className="flex gap-1.5 rounded-xl bg-slate-100 p-1 mb-6">
-          <button
-            type="button"
-            onClick={() => setMode("login")}
-            className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-0 outline-none ${
-              mode === "login"
-                ? "bg-white text-orange-500 shadow-2xs border border-slate-200/50"
-                : "text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            Login
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("register")}
-            className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border-0 outline-none ${
-              mode === "register"
-                ? "bg-white text-orange-500 shadow-2xs border border-slate-200/50"
-                : "text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            Register
-          </button>
-        </div>
+  const handleGoogleError = () => {
+    setErrorMsg("Google sign-in was cancelled or encountered an error.");
+  };
 
-        {/* Form Title & Subtitle */}
-        <div className="text-left mb-6">
-          <h2 className="text-xl font-extrabold text-slate-850">
-            {mode === "login" ? "Welcome Back" : "Create Account"}
+  return (
+    <div className={`w-full flex justify-center items-center select-none font-jakarta ${isModal ? "" : "py-12 px-4"}`}>
+      <div className={`w-full ${isModal ? "bg-transparent" : "max-w-md border border-border bg-card p-6 md:p-8 rounded-2xl shadow-xl relative"}`}>
+        {!isModal && (
+          <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-orange-500 to-cyan-400 rounded-t-2xl" />
+        )}
+
+        {/* Header */}
+        <div className="text-center mb-6">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 text-orange-500 text-xs font-semibold mb-3">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Optional Cloud Sync</span>
+          </div>
+          <h2 className="text-2xl font-extrabold text-foreground tracking-tight">
+            Sign in with Google
           </h2>
-          <p className="text-xs text-slate-400 font-medium mt-1 leading-relaxed">
-            {mode === "login"
-              ? "Access your saved deck outlines and slide presentations."
-              : "Save your outlines and collaborate on slides instantly."}
+          <p className="text-xs text-muted-foreground mt-2 leading-relaxed max-w-sm mx-auto">
+            SlideOS is free to use without an account. Signing in with Google optionally syncs your decks to the cloud across devices.
           </p>
         </div>
 
-        {/* Input Fields */}
-        <form className="space-y-4 text-left" onSubmit={submit}>
-          {mode === "register" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="auth-name" className="text-xs font-bold text-slate-500 uppercase tracking-wider">Name</Label>
-              <Input
-                id="auth-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                placeholder="John Doe"
-                className="h-10 rounded-xl border-slate-200 bg-slate-50 text-sm font-medium focus:ring-2 focus:ring-orange-500/25"
+        {/* Benefits bullets */}
+        <div className="bg-muted/40 border border-border/60 rounded-xl p-3.5 mb-6 space-y-2 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>Instant deck backup to your Google account</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>No passwords to remember — 1-click Google sign in</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>All guest decks you already made will be saved automatically</span>
+          </div>
+        </div>
+
+        {/* Google OAuth Login Button */}
+        <div className="flex flex-col items-center justify-center gap-3">
+          {loading ? (
+            <div className="flex items-center justify-center p-3 text-sm text-muted-foreground">
+              <div className="w-5 h-5 rounded-full border-2 border-orange-500 border-t-transparent animate-spin mr-2" />
+              Signing in...
+            </div>
+          ) : (
+            <div className="flex justify-center w-full">
+              <GoogleLogin
+                onSuccess={handleGoogleSuccess}
+                onError={handleGoogleError}
+                shape="pill"
+                size="large"
+                theme="outline"
+                text="signin_with"
+                width="280"
               />
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="auth-email" className="text-xs font-bold text-slate-500 uppercase tracking-wider">Email Address</Label>
-            <Input
-              id="auth-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-              placeholder="you@example.com"
-              className="h-10 rounded-xl border-slate-200 bg-slate-50 text-sm font-medium focus:ring-2 focus:ring-orange-500/25"
-            />
-          </div>
+          {errorMsg && (
+            <p className="text-xs text-red-500 font-medium text-center mt-2">
+              {errorMsg}
+            </p>
+          )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="auth-password" className="text-xs font-bold text-slate-500 uppercase tracking-wider">Password</Label>
-            <Input
-              id="auth-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-              placeholder="••••••••"
-              className="h-10 rounded-xl border-slate-200 bg-slate-50 text-sm font-medium focus:ring-2 focus:ring-orange-500/25"
-            />
-          </div>
-
-          <Button
-            variant="destructive"
-            type="submit"
-            className="mt-2 h-11 w-full rounded-xl text-xs font-bold cursor-pointer transition-all active:scale-[0.98] border-t border-white/20 border-x border-white/10"
-            disabled={loading}
-          >
-            {loading ? (
-              <span className="flex items-center gap-1.5 justify-center">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Please wait...</span>
-              </span>
-            ) : (
-              <span className="flex items-center gap-1.5 justify-center">
-                <span>{mode === "login" ? "Login to SlideOS" : "Create Account"}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            )}
-          </Button>
-        </form>
-
-        {/* Divider */}
-        <div className="flex items-center gap-3 my-5">
-          <div className="h-px flex-1 bg-slate-200" />
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">or</span>
-          <div className="h-px flex-1 bg-slate-200" />
-        </div>
-
-        {/* Continue with Google */}
-        <div className="flex justify-center">
-          <GoogleLogin
-            onSuccess={handleGoogle}
-            onError={() => alert("Google sign-in failed")}
-            text={mode === "login" ? "signin_with" : "signup_with"}
-            shape="pill"
-            width="320"
-          />
+          {/* Continue as guest action */}
+          {onDismiss && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onDismiss}
+              className="text-xs text-muted-foreground hover:text-foreground mt-2"
+            >
+              Continue as Guest without signing in
+              <ArrowRight className="w-3.5 h-3.5 ml-1" />
+            </Button>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-// Inline fallback spinner icon
-function Loader2({ className }) {
-  return (
-    <svg 
-      className={`animate-spin ${className}`} 
-      xmlns="http://www.w3.org/2000/svg" 
-      fill="none" 
-      viewBox="0 0 24 24"
-    >
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-    </svg>
-  );
-}
+export default AuthForm;
