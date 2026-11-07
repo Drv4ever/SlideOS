@@ -10,7 +10,7 @@ export const createPresentation = async (req, res) => {
     }
 
     const newPresentation = new Presentation({
-      userId: req.user.id,
+      userId: req.user?.id || null,
       title: title || "Untitled Presentation",
       prompt,
       theme,
@@ -27,10 +27,13 @@ export const createPresentation = async (req, res) => {
 
 export const getMyPresentations = async (req, res) => {
   try {
+    if (!req.user?.id) {
+      return res.status(200).json({ success: true, data: [] });
+    }
+
     const userPresentations = await Presentation.find({ userId: req.user.id })
       .select("title theme slidesCount updatedAt")
       .sort({ updatedAt: -1 });
-       // based on most resent updates
 
     return res.status(200).json({ success: true, data: userPresentations });
   } catch (err) {
@@ -47,7 +50,11 @@ export const getMyPresentationById = async (req, res) => {
         .json({ success: false, message: "Presentation not found" });
     }
 
-    if (currentPresentation.userId.toString() !== req.user.id) {
+    // If deck is owned by a registered user, only the owner can access it
+    if (
+      currentPresentation.userId &&
+      (!req.user || currentPresentation.userId.toString() !== req.user.id)
+    ) {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 
@@ -69,8 +76,17 @@ export const updatePresentation = async (req, res) => {
         .json({ success: false, message: "Presentation not found" });
     }
 
-    if (presentation.userId.toString() !== req.user.id) {
+    // If deck is owned by someone else, reject
+    if (
+      presentation.userId &&
+      (!req.user || presentation.userId.toString() !== req.user.id)
+    ) {
       return res.status(403).json({ success: false, message: "Not authorized" });
+    }
+
+    // If guest presentation is being updated while authenticated, claim ownership
+    if (!presentation.userId && req.user?.id) {
+      presentation.userId = req.user.id;
     }
 
     if (title) presentation.title = title;
@@ -133,7 +149,10 @@ export const deletePresentation = async (req, res) => {
         .json({ success: false, message: "Presentation not found" });
     }
 
-    if (presentation.userId.toString() !== req.user.id) {
+    if (
+      presentation.userId &&
+      (!req.user || presentation.userId.toString() !== req.user.id)
+    ) {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 
@@ -145,5 +164,30 @@ export const deletePresentation = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Claim guest presentations when user logs in with Google
+export const claimGuestPresentations = async (req, res) => {
+  try {
+    if (!req.user?.id) {
+      return res.status(401).json({ success: false, message: "Authentication required to claim decks" });
+    }
+    const { ids } = req.body;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(200).json({ success: true, count: 0 });
+    }
+
+    const result = await Presentation.updateMany(
+      { _id: { $in: ids }, userId: null },
+      { $set: { userId: req.user.id } }
+    );
+
+    return res.status(200).json({
+      success: true,
+      claimedCount: result.modifiedCount,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 };

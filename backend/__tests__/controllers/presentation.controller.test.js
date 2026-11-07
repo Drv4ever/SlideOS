@@ -1,18 +1,20 @@
 import {
   getPublicPresentationById,
   updatePresentation,
+  claimGuestPresentations,
 } from "../../src/controllers/presentation.controller.js";
 
 jest.mock("../../models/presentation.js", () => ({
   __esModule: true,
   default: {
     findById: jest.fn(),
+    updateMany: jest.fn(),
   },
 }));
 
 import Presentation from "../../models/presentation.js";
 
-describe("presentation controller — sharing", () => {
+describe("presentation controller — sharing & guest mode", () => {
   let mockReq;
   let mockRes;
 
@@ -25,8 +27,6 @@ describe("presentation controller — sharing", () => {
   });
 
   describe("getPublicPresentationById", () => {
-    // The controller chains .select(...) after findById, so the mock must be
-    // chainable and resolve the final doc.
     const mockFindById = (doc) => {
       Presentation.findById.mockReturnValue({
         select: jest.fn().mockResolvedValue(doc),
@@ -77,7 +77,6 @@ describe("presentation controller — sharing", () => {
       const data = mockRes.json.mock.calls[0][0].data;
       expect(data.title).toBe("Shared Deck");
       expect(data.content.slides).toHaveLength(1);
-      // No owner identity (userId) is exposed to the public link.
       expect(data).not.toHaveProperty("userId");
     });
   });
@@ -105,6 +104,50 @@ describe("presentation controller — sharing", () => {
       expect(mockRes.status).toHaveBeenCalledWith(200);
     });
 
+    test("allows guest deck updating when deck has no owner", async () => {
+      const guestDeck = {
+        _id: "guest-deck-1",
+        userId: null,
+        title: "Guest Deck",
+        save: jest.fn().mockResolvedValue({ _id: "guest-deck-1" }),
+      };
+      Presentation.findById.mockResolvedValue(guestDeck);
+
+      mockReq = {
+        params: { id: "guest-deck-1" },
+        body: { title: "Updated Guest Deck" },
+        user: null,
+      };
+
+      await updatePresentation(mockReq, mockRes);
+
+      expect(guestDeck.title).toBe("Updated Guest Deck");
+      expect(guestDeck.save).toHaveBeenCalled();
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+    });
+
+    test("claims guest deck when authenticated user updates it", async () => {
+      const guestDeck = {
+        _id: "guest-deck-1",
+        userId: null,
+        title: "Guest Deck",
+        save: jest.fn().mockResolvedValue({ _id: "guest-deck-1" }),
+      };
+      Presentation.findById.mockResolvedValue(guestDeck);
+
+      mockReq = {
+        params: { id: "guest-deck-1" },
+        body: { title: "Claimed Deck" },
+        user: { id: "user-123" },
+      };
+
+      await updatePresentation(mockReq, mockRes);
+
+      expect(guestDeck.userId).toBe("user-123");
+      expect(guestDeck.save).toHaveBeenCalled();
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+    });
+
     test("rejects renaming/sharing someone else's deck", async () => {
       const presentation = {
         _id: "deck-1",
@@ -123,6 +166,27 @@ describe("presentation controller — sharing", () => {
 
       expect(mockRes.status).toHaveBeenCalledWith(403);
       expect(presentation.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("claimGuestPresentations", () => {
+    test("claims guest decks for authenticated user", async () => {
+      Presentation.updateMany.mockResolvedValue({ modifiedCount: 2 });
+      mockReq = {
+        body: { ids: ["deck-1", "deck-2"] },
+        user: { id: "user-1" },
+      };
+
+      await claimGuestPresentations(mockReq, mockRes);
+
+      expect(Presentation.updateMany).toHaveBeenCalledWith(
+        { _id: { $in: ["deck-1", "deck-2"] }, userId: null },
+        { $set: { userId: "user-1" } }
+      );
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+      expect(mockRes.json).toHaveBeenCalledWith(
+        expect.objectContaining({ claimedCount: 2 })
+      );
     });
   });
 });

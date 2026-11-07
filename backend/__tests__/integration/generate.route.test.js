@@ -12,38 +12,39 @@ describe("POST /api/generate", () => {
     authToken = jwt.sign({ id: "test-user-id" }, process.env.JWT_SECRET);
   });
 
-  describe("authentication", () => {
-    test("should return 401 when no auth token is provided", async () => {
+  describe("optional authentication (open to everyone)", () => {
+    test("should allow guest generation without token and reach input validation", async () => {
       const res = await request(app)
         .post("/api/generate")
         .send({
           prompt: "Test",
-          slides: 3,
+          slides: 0,
           textAmount: "detailed",
           theme: "cornflower",
         });
 
-      expect(res.status).toBe(401);
-      expect(res.body).toHaveProperty("message", "No token provided");
+      // Does not return 401; validates payload directly
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ success: false, error: "Slides must be between 1 and 20" });
     });
 
-    test("should return 401 when auth token is invalid", async () => {
+    test("should handle invalid token gracefully without rejecting as 401", async () => {
       const res = await request(app)
         .post("/api/generate")
         .set("Authorization", "Bearer invalid-token")
         .send({
           prompt: "Test",
-          slides: 3,
+          slides: 0,
           textAmount: "detailed",
           theme: "cornflower",
         });
 
-      expect(res.status).toBe(401);
-      expect(res.body).toHaveProperty("message");
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ success: false, error: "Slides must be between 1 and 20" });
     });
   });
 
-  describe("with auth token", () => {
+  describe("validation with or without token", () => {
     test("should return 400 for missing prompt", async () => {
       const res = await request(app)
         .post("/api/generate")

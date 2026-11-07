@@ -5,7 +5,8 @@ const presentationSchema = new mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      required: false,
+      default: null,
       index: true,
     },
     title: {
@@ -26,7 +27,7 @@ const presentationSchema = new mongoose.Schema(
       default: 0,
     },
     content: {
-      type: mongoose.Schema.Types.Mixed,                    //    
+      type: mongoose.Schema.Types.Mixed,
       required: true,
     },
     isPublic: {
@@ -41,11 +42,3 @@ presentationSchema.index({ userId: 1, updatedAt: -1 });
 
 const Presentation = mongoose.model("Presentation", presentationSchema);
 export default Presentation;
-
-
-// {
-//   "slides": [...],
-//   "editorSlides": [...],
-//   "slideNotes": [...],
-//   "textAmount": "detailed"
-// }
