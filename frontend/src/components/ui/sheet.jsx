@@ -39,11 +39,12 @@ function SheetContent({
   className,
   children,
   side = "right",
+  hideOverlay = false,
   ...props
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay />
+      {!hideOverlay && <SheetOverlay />}
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(

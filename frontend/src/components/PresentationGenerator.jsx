@@ -244,7 +244,14 @@ export function PresentationGenerator({ onThemeChange }) {
       });
     } catch (err) {
       console.error(err);
-      alert(err.message || "Something went wrong");
+      const isNetworkError =
+        err.name === "TypeError" ||
+        err.message === "Failed to fetch" ||
+        err.message?.includes("fetch");
+      const message = isNetworkError
+        ? "Unable to reach the backend server (http://localhost:5000). Please ensure the backend is running."
+        : (err.message || "Failed to generate presentation");
+      toast.error(message);
     } finally {
       setIsGenerating(false);
     }

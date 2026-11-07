@@ -62,6 +62,13 @@ SlideOS is a full-stack, AI-powered presentation engineering platform. Unlike st
 - **Decision**: Built the "Pitch Doctor" service that combines deterministic metric calculations (layout diversity index, text density penalties, narrative pacing checks) with simulated persona reviews (VC Investor, Executive).
 - **Why**: Presentations fail for predictable reasons: visual monotony (too many bullet lists in a row), text overload (>5 bullets), and lack of outcome-driven titles. Combining heuristics with 1-click fix actions provides measurable quality improvements.
 
+### 3.6. Dynamic CORS Origin Resolution & Multi-Port Local Development
+- **Decision**: Implemented dynamic regex-based origin matching (`/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/`) with preflight OPTIONS handling in Express and Vite server proxying, replacing hardcoded single-origin lists.
+- **Why**: Modern multi-project local environments frequently experience port conflicts (e.g. port 5173 occupied by another project causes Vite to bind to 5174 or 5175). Hardcoded `origin: ["http://localhost:5173"]` causes browsers to block API requests on preflight with opaque `TypeError: Failed to fetch`.
+- **Alternatives Evaluated**:
+  - *Wildcard Origin (`*`)*: Browser security specifications prohibit wildcard origins when `credentials: true` (cookies/auth headers) is enabled. Rejected.
+  - *Manual static port enumeration*: Inflexible and breaks whenever developer ports fluctuate. Dynamic loopback regex safely resolves all local ports while strictly enforcing production domains (`slide-os.vercel.app`, `CLIENT_URL`).
+
 ---
 
 # 4. System Architecture & Data Flow
@@ -136,6 +143,7 @@ flowchart TD
 1. **Deterministic Structured Tool Output**: LLMs can hallucinate non-existent layouts or omit required parameters. We mitigated this by injecting strict archetype definitions (`agentTools.js`) and building a defensive parser that extracts JSON even from fenced or conversational LLM outputs, falling back to a deterministic semantic handler if external APIs fail.
 2. **State Synchronization and Non-Destructive Mutations**: Ensuring agent actions never corrupt existing visual elements or lose custom typography overrides. The action dispatcher applies surgical deltas to slide roles while preserving stable React keys and layout overrides.
 3. **Zero-Latency In-Canvas Experience**: Using optimistic state dispatch so users see the canvas update immediately when the agent finishes planning, rather than waiting for server round-trips or blocking modals.
+4. **Cross-Origin Dev Resilience & Multi-Port Handshakes**: Local multi-repo setups cause port contention (e.g. Vite running on port 5174 instead of 5173). Hardcoded CORS origins triggered browser preflight blocks with ambiguous `Failed to fetch` errors. Implemented dynamic loopback regex origin resolution with explicit OPTIONS preflight handling and non-blocking toast notifications.
 
 ### 5.4. Anticipated Technical Questions & Model Answers
 

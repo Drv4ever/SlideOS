@@ -8,9 +8,7 @@ import {
 } from "../ui/sheet";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
-import { ScrollArea } from "../ui/scroll-area";
 import { Card } from "../ui/card";
-import { Separator } from "../ui/separator";
 import { Textarea } from "../ui/textarea";
 import {
   Tooltip,
@@ -24,10 +22,7 @@ import {
   Wand2,
   CheckCircle2,
   Zap,
-  RotateCcw,
   Stethoscope,
-  ChevronRight,
-  Info,
   Clock,
   LayoutGrid,
   FileText,
@@ -58,13 +53,17 @@ export default function SlideAgentSidebar({
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const scrollEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
+  const textareaRef = useRef(null);
 
   const activeSlide = slides[activeIndex] || {};
   const activeLayout = activeSlide.layout || activeSlide.layoutPattern || "content-only";
 
+  // Isolate auto-scrolling to the message container only (prevents page/cursor jumping)
   useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    }
   }, [messages, loading]);
 
   const handleSend = async (overridePrompt) => {
@@ -113,6 +112,8 @@ export default function SlideAgentSidebar({
       ]);
     } finally {
       setLoading(false);
+      // Keep textarea focused so user can immediately type their next command
+      setTimeout(() => textareaRef.current?.focus(), 50);
     }
   };
 
@@ -147,13 +148,14 @@ export default function SlideAgentSidebar({
   ];
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-md p-0 flex flex-col h-full bg-zinc-950/95 text-zinc-100 border-zinc-800 shadow-2xl backdrop-blur-xl"
+        hideOverlay={true}
+        className="w-full sm:max-w-md p-0 flex flex-col h-screen max-h-screen fixed inset-y-0 right-0 z-50 bg-zinc-950/95 text-zinc-100 border-l border-zinc-800 shadow-2xl backdrop-blur-xl gap-0 overflow-hidden"
       >
-        {/* Header */}
-        <div className="p-4 border-b border-zinc-800/80 bg-zinc-900/40">
+        {/* Header - Fixed Height */}
+        <div className="shrink-0 p-4 border-b border-zinc-800/80 bg-zinc-900/40">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-orange-500 to-amber-400 flex items-center justify-center text-white shadow-md shadow-orange-500/20">
@@ -172,7 +174,7 @@ export default function SlideAgentSidebar({
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 pr-6">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -215,73 +217,77 @@ export default function SlideAgentSidebar({
           </div>
         </div>
 
-        {/* Message Thread */}
-        <ScrollArea className="flex-1 p-4">
-          <div className="space-y-4">
-            {messages.map((msg, idx) => (
+        {/* Message Thread - Strict min-h-0 container with dedicated scrollbar / slider */}
+        <div
+          ref={messagesContainerRef}
+          className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 scroll-smooth"
+          style={{
+            scrollbarWidth: "thin",
+            scrollbarColor: "rgba(255,255,255,0.25) rgba(0,0,0,0.2)",
+          }}
+        >
+          {messages.map((msg, idx) => (
+            <div
+              key={idx}
+              className={`flex flex-col ${
+                msg.role === "user" ? "items-end" : "items-start"
+              }`}
+            >
+              {msg.role === "assistant" && (
+                <div className="flex items-center gap-1.5 mb-1 text-[11px] font-medium text-orange-400">
+                  <Bot className="w-3.5 h-3.5" />
+                  SlideOS Copilot
+                </div>
+              )}
+
               <div
-                key={idx}
-                className={`flex flex-col ${
-                  msg.role === "user" ? "items-end" : "items-start"
+                className={`rounded-2xl px-3.5 py-2.5 text-xs max-w-[88%] leading-relaxed ${
+                  msg.role === "user"
+                    ? "bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-sm"
+                    : "bg-zinc-900 border border-zinc-800/80 text-zinc-200"
                 }`}
               >
-                {msg.role === "assistant" && (
-                  <div className="flex items-center gap-1.5 mb-1 text-[11px] font-medium text-orange-400">
-                    <Bot className="w-3.5 h-3.5" />
-                    SlideOS Copilot
+                {/* Thought Pill (if present) */}
+                {msg.thought && (
+                  <div className="mb-2 pb-2 border-b border-zinc-800/80 text-[10px] text-zinc-400 flex items-start gap-1">
+                    <span className="text-amber-400 font-semibold shrink-0">Thought:</span>
+                    <span className="italic">{msg.thought}</span>
                   </div>
                 )}
 
-                <div
-                  className={`rounded-2xl px-3.5 py-2.5 text-xs max-w-[88%] leading-relaxed ${
-                    msg.role === "user"
-                      ? "bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-sm"
-                      : "bg-zinc-900 border border-zinc-800/80 text-zinc-200"
-                  }`}
-                >
-                  {/* Thought Pill (if present) */}
-                  {msg.thought && (
-                    <div className="mb-2 pb-2 border-b border-zinc-800/80 text-[10px] text-zinc-400 flex items-start gap-1">
-                      <span className="text-amber-400 font-semibold shrink-0">Thought:</span>
-                      <span className="italic">{msg.thought}</span>
-                    </div>
-                  )}
+                <div className="whitespace-pre-wrap">{msg.content}</div>
 
-                  <div className="whitespace-pre-wrap">{msg.content}</div>
-
-                  {/* Actions summary pill */}
-                  {msg.actions && msg.actions.length > 0 && (
-                    <div className="mt-2.5 pt-2 border-t border-zinc-800 flex flex-col gap-1">
-                      {msg.actions.map((act, actIdx) => (
-                        <div
-                          key={actIdx}
-                          className="flex items-center gap-1.5 text-[10px] text-emerald-400 bg-emerald-950/40 border border-emerald-900/50 px-2 py-0.5 rounded"
-                        >
-                          <CheckCircle2 className="w-3 h-3 shrink-0" />
-                          <span>
-                            Applied: <strong>{act.type.replace(/_/g, " ")}</strong>
-                            {act.params?.layout ? ` → ${act.params.layout}` : ""}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                {/* Actions summary pill */}
+                {msg.actions && msg.actions.length > 0 && (
+                  <div className="mt-2.5 pt-2 border-t border-zinc-800 flex flex-col gap-1">
+                    {msg.actions.map((act, actIdx) => (
+                      <div
+                        key={actIdx}
+                        className="flex items-center gap-1.5 text-[10px] text-emerald-400 bg-emerald-950/40 border border-emerald-900/50 px-2 py-0.5 rounded"
+                      >
+                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                        <span>
+                          Applied: <strong>{act.type.replace(/_/g, " ")}</strong>
+                          {act.params?.layout ? ` → ${act.params.layout}` : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            ))}
+            </div>
+          ))}
 
-            {loading && (
-              <div className="flex items-center gap-2 text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 px-3 py-2 rounded-xl w-fit">
-                <Wand2 className="w-3.5 h-3.5 text-orange-400 animate-spin" />
-                <span>Copilot is inspecting canvas & planning edits...</span>
-              </div>
-            )}
-            <div ref={scrollEndRef} />
-          </div>
-        </ScrollArea>
+          {loading && (
+            <div className="flex items-center gap-2 text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 px-3 py-2 rounded-xl w-fit">
+              <Wand2 className="w-3.5 h-3.5 text-orange-400 animate-spin" />
+              <span>Copilot is inspecting canvas & planning edits...</span>
+            </div>
+          )}
+        </div>
 
-        {/* Quick Action Pills */}
-        <div className="px-4 py-2 border-t border-zinc-800/60 bg-zinc-900/30">
+        {/* Quick Action Pills - Fixed Bottom */}
+        <div className="shrink-0 px-4 py-2 border-t border-zinc-800/60 bg-zinc-900/30">
           <div className="text-[10px] uppercase tracking-wider text-zinc-400 mb-1.5 font-medium">
             Quick Actions
           </div>
@@ -293,7 +299,7 @@ export default function SlideAgentSidebar({
                   key={i}
                   disabled={loading}
                   onClick={() => handleSend(pill.prompt)}
-                  className="flex items-center gap-1 text-[11px] whitespace-nowrap bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white px-2.5 py-1 rounded-full transition-colors disabled:opacity-50"
+                  className="flex items-center gap-1 text-[11px] whitespace-nowrap bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white px-2.5 py-1 rounded-full transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   <Icon className="w-3 h-3 text-orange-400" />
                   {pill.label}
@@ -303,10 +309,11 @@ export default function SlideAgentSidebar({
           </div>
         </div>
 
-        {/* Input Bar */}
-        <div className="p-3 border-t border-zinc-800 bg-zinc-900/80">
+        {/* Input Bar - Permanently Pinned at Bottom */}
+        <div className="shrink-0 p-3 border-t border-zinc-800 bg-zinc-900/90">
           <div className="relative flex items-center">
             <Textarea
+              ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -318,13 +325,13 @@ export default function SlideAgentSidebar({
               size="icon"
               disabled={!input.trim() || loading}
               onClick={() => handleSend()}
-              className="absolute right-1.5 h-7 w-7 rounded-lg bg-orange-600 hover:bg-orange-500 text-white disabled:opacity-30 transition-all"
+              className="absolute right-1.5 h-7 w-7 rounded-lg bg-orange-600 hover:bg-orange-500 text-white disabled:opacity-30 transition-all cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
             </Button>
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[10px] text-zinc-400 px-1">
-            <span>Press <strong>Enter</strong> to send • Edits auto-apply</span>
+            <span>Press <strong>Enter</strong> to send • Live in-canvas</span>
             <span className="text-zinc-400">Ctrl+Z to undo anytime</span>
           </div>
         </div>
