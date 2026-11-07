@@ -25,6 +25,14 @@ const FULL_W = SLIDE_W - MARGIN_LEFT * 2; // 8.8
 const CARD_FILL = "F8F9FA";
 const CARD_BORDER = "E8E8F0";
 
+function cardFill(theme) {
+  return normalizeHex(theme?.cardFill || theme?.surface || CARD_FILL);
+}
+
+function cardBorder(theme) {
+  return normalizeHex(theme?.cardBorder || theme?.border || CARD_BORDER);
+}
+
 export function normalizeHex(hex) {
   let h = String(hex || "").replace("#", "").trim().toLowerCase();
   if (h.length === 3) h = h.split("").map((c) => c + c).join("");
@@ -815,8 +823,12 @@ function timeline(roles, theme, background) {
       h: cardH,
       title: parts[0] || item.slice(0, 40),
       body: parts.slice(1).join("\n"),
-      fill: CARD_FILL,
-      border: CARD_BORDER,
+      fill: cardFill(theme),
+      border: cardBorder(theme),
+      titleColor: theme.text,
+      bodyColor: theme.textMuted,
+      radius: theme.cardStyle?.radius || "0.75rem",
+      shadow: theme.cardStyle?.shadow || "0 4px 16px -2px rgba(0,0,0,0.05)",
     };
   });
 
