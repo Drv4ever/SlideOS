@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Sparkles, 
@@ -16,10 +17,9 @@ import { AuthForm } from '../components/AuthForm';
 import LandingScrollSections from '../components/LandingScrollSections';
 
 export default function LandingPage({ onAuthSuccess, theme }) {
+  const navigate = useNavigate();
   const [promptText, setPromptText] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [authTab, setAuthTab] = useState('login'); // 'login' or 'register'
-  const [isSubmitting, setIsSubmitting] = useState(false);
   
   // Mock Slide Slide Show State
   const [activeMockIndex, setActiveMockIndex] = useState(0);
@@ -55,11 +55,8 @@ export default function LandingPage({ onAuthSuccess, theme }) {
   const handleStartGenerate = (e) => {
     e.preventDefault();
     if (!promptText.trim()) return;
-    // Stash the idea so it survives the login redirect and pre-fills the
-    // generator, so first-time users never lose what they typed.
     sessionStorage.setItem("slideos_pending_prompt", promptText.trim());
-    setIsSubmitting(true);
-    setShowAuthModal(true);
+    navigate('/');
   };
 
   return (

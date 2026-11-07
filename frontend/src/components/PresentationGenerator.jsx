@@ -174,13 +174,6 @@ export function PresentationGenerator({ onThemeChange }) {
     if (!prompt.trim() || isGenerating) return;
 
     const token = localStorage.getItem("token");
-    const isLikelyJwt = token && token.split(".").length === 3;
-    if (!isLikelyJwt) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      alert("Please login first. Missing or invalid auth token.");
-      return;
-    }
 
     setIsGenerating(true);
 
@@ -189,7 +182,7 @@ export function PresentationGenerator({ onThemeChange }) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
+          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           prompt,
@@ -258,14 +251,6 @@ export function PresentationGenerator({ onThemeChange }) {
   // trip), save it, and open the outline editor. Users can then hit Redesign
   // in the preview to let AI polish the template.
   const handleUseTemplate = async (template) => {
-    const token = localStorage.getItem("token");
-    const isLikelyJwt = token && token.split(".").length === 3;
-    if (!isLikelyJwt) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-      alert("Please login first. Missing or invalid auth token.");
-      return;
-    }
 
     const deck = templateToDeck(template);
     const theme = themes.find((t) => t.id === template.themeId);
