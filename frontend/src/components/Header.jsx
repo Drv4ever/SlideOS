@@ -67,13 +67,7 @@ export function Header({ themeColors, isAuthenticated, onLogout }) {
 
   return (
     <>
-      <header
-        className="sticky top-0 z-50 backdrop-blur-lg transition-all duration-500"
-        style={{
-          borderBottom: `1px solid ${themeColors?.primary || '#f97316'}30`,
-          backgroundColor: `${themeColors?.background || '#ffffff'}EE`,
-        }}
-      >
+      <header className="sticky top-0 z-50 bg-background/90 backdrop-blur-lg border-b border-border transition-all duration-300">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-12">
             {/* Left side: Brand + Engines + Library */}
