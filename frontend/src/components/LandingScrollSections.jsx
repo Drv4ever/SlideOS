@@ -1,31 +1,28 @@
 import { motion } from "framer-motion";
 import {
-  PenLine,
   Palette,
-  GripVertical,
-  Undo2,
-  Save,
-  FileDown,
-  Share2,
   Type,
   Play,
   Sparkles,
   ArrowRight,
   LayoutTemplate,
   Check,
+  Zap,
+  Layers,
+  ArrowUpRight
 } from "lucide-react";
 import { themes } from "../utils/themes";
 import { DECK_TEMPLATES } from "../utils/deckTemplates";
+import StageshowBentoGrid from "./StageshowBentoGrid";
 
-// Scroll-reveal wrapper used by every section below the hero. Each block
-// fades/slides in once when it enters the viewport — no layout shift, once only.
+// Scroll-reveal wrapper: fades and slides smoothly into view
 function Reveal({ children, delay = 0, className }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 26 }}
+      initial={{ opacity: 0, y: 22 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{ duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] }}
       className={className}
     >
       {children}
@@ -35,12 +32,12 @@ function Reveal({ children, delay = 0, className }) {
 
 function SectionHeading({ kicker, title, sub }) {
   return (
-    <Reveal className="flex flex-col items-center text-center gap-3 mb-12 md:mb-16">
-      <span className="inline-flex items-center gap-2 bg-orange-500/20 border border-orange-500/30 text-orange-400 rounded-full py-1.5 px-4 text-[10px] font-bold uppercase tracking-wider shadow-2xs">
+    <Reveal className="flex flex-col items-center text-center gap-3 mb-10 md:mb-14">
+      <span className="inline-flex items-center gap-2 bg-orange-500/15 border border-orange-500/30 text-orange-400 rounded-full py-1.5 px-4 text-[10px] font-bold uppercase tracking-wider shadow-2xs">
         <Sparkles className="w-3 h-3" />
         {kicker}
       </span>
-      <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-100 leading-[1.15] max-w-2xl">
+      <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-100 leading-[1.12] max-w-2xl">
         {title}
       </h2>
       {sub && (
@@ -52,65 +49,25 @@ function SectionHeading({ kicker, title, sub }) {
   );
 }
 
-// 1. Feature grid — real capabilities with concrete details, no buzzwords.
-const FEATURES = [
-  {
-    icon: PenLine,
-    title: "Draft from a prompt",
-    body: "Type a topic, get a structured deck in seconds. Slide count, text density, tone, audience and scenario are all tunable before you hit generate.",
-    accent: "from-orange-500/20 to-transparent",
-  },
-  {
-    icon: Palette,
-    title: "12 curated themes",
-    body: "Cornflower, Cosmos, Noir, Midnight, Terra and more — each with matched fonts, palettes and a mood the AI designs around, not just a colour swap.",
-    accent: "from-purple-500/20 to-transparent",
-  },
-  {
-    icon: GripVertical,
-    title: "Drag to reorder",
-    body: "Rearrange your slide thumbnails by dragging them around, or nudge cards up and down with the arrows. Order changes follow everywhere.",
-    accent: "from-cyan-500/20 to-transparent",
-  },
-  {
-    icon: Undo2,
-    title: "Undo, autosave, save",
-    body: "Ctrl+Z for mistakes, a debounced autosave that survives navigation, and one-click Save that stays in sync with your last edit.",
-    accent: "from-emerald-500/20 to-transparent",
-  },
-  {
-    icon: FileDown,
-    title: "Export PPTX + PDF",
-    body: "Download a real PowerPoint file built with pptxgenjs, or print straight to PDF with one 16:9 slide per page. No third-party service needed.",
-    accent: "from-amber-500/20 to-transparent",
-  },
-  {
-    icon: Share2,
-    title: "Share with a link",
-    body: "Flip a deck public and send a read-only link. Viewers present full-screen in their browser — no account required on their end.",
-    accent: "from-rose-500/20 to-transparent",
-  },
-];
-
 // 2. How it works — three concrete steps.
 const STEPS = [
   {
     n: "01",
     icon: Type,
-    title: "Describe it",
-    body: "One line is enough — a full outline works even better. The AI drafts the deck structure for you.",
+    title: "Describe your thesis",
+    body: "Enter a prompt, lecture summary, or key thesis points. SlideOS drafts slide flow, headings, and supporting bullet hierarchy in seconds.",
   },
   {
     n: "02",
     icon: Palette,
-    title: "Pick a style",
-    body: "Choose one of the 12 themes, or let the deck land on a look that fits the topic.",
+    title: "Select your theme brief",
+    body: "Choose from 12 curated typography & color systems. Every theme guides font weights, line rhythm, and card structures.",
   },
   {
     n: "03",
     icon: Play,
-    title: "Present & share",
-    body: "Edit, remix, export to PPTX or PDF, or hit present and go full-screen with arrow keys.",
+    title: "Present, remix & export",
+    body: "Fine-tune in the workspace, drag to reorder, present full-screen, or export true vector PPTX files with zero watermark.",
   },
 ];
 
@@ -119,7 +76,7 @@ const THEME_CHIPS = [...themes, ...themes];
 
 export default function LandingScrollSections({ onGetStarted }) {
   return (
-    <div className="relative z-10 w-full bg-background">
+    <div className="relative z-10 w-full bg-background select-none">
       {/* Marquee keyframes + edge fades */}
       <style>{`
         @keyframes slideos-marquee {
@@ -130,67 +87,57 @@ export default function LandingScrollSections({ onGetStarted }) {
           display: flex;
           gap: 12px;
           width: max-content;
-          animation: slideos-marquee 32s linear infinite;
+          animation: slideos-marquee 34s linear infinite;
         }
         .slideos-marquee-track:hover {
           animation-play-state: paused;
         }
       `}</style>
 
+      {/* =====================================================================
+          1. Interactive Stageshow Bento Showcase
+         ===================================================================== */}
       <section className="w-full max-w-6xl mx-auto px-6 py-20 md:py-28">
         <SectionHeading
-          kicker="Why SlideOS"
-          title="Built for the last 10% of a deck"
-          sub="The tools you reach for after the draft: reordering, undoing, exporting, sharing. Done properly."
+          kicker="Architecture & Craft"
+          title="Engineered for high-stakes presentations"
+          sub="No generic card templates or AI hallucinations. Declarative layout geometry, genuine vector exports, and fluid manipulation."
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-          {FEATURES.map((f, i) => (
-            <Reveal key={f.title} delay={(i % 3) * 0.08}>
-              <div className="group relative h-full rounded-2xl border border-border bg-card/70 backdrop-blur-sm p-6 overflow-hidden hover:border-orange-500/40 hover:shadow-[0_20px_48px_-12px_rgba(234,88,12,0.15)] transition-all">
-                <div className={`absolute -top-10 -right-10 w-32 h-32 rounded-full bg-gradient-to-br ${f.accent} blur-2xl pointer-events-none transition-opacity opacity-60 group-hover:opacity-100`} />
-                <div className="relative">
-                  <div className="w-11 h-11 rounded-xl bg-orange-500/15 border border-orange-500/25 text-orange-400 flex items-center justify-center mb-4 shadow-xs">
-                    <f.icon className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-base font-bold text-slate-100 mb-2">
-                    {f.title}
-                  </h3>
-                  <p className="text-sm text-slate-400 font-medium leading-relaxed">
-                    {f.body}
-                  </p>
-                </div>
-              </div>
-            </Reveal>
-          ))}
-        </div>
+        <Reveal>
+          <StageshowBentoGrid onExploreWorkspace={onGetStarted} />
+        </Reveal>
       </section>
 
-      {/* How it works */}
-      <section className="w-full border-t border-border/60 bg-card/30">
+      {/* =====================================================================
+          2. How It Works - Three Clean Steps
+         ===================================================================== */}
+      <section className="w-full border-t border-border/70 bg-[#121418]/60">
         <div className="w-full max-w-6xl mx-auto px-6 py-20 md:py-28">
           <SectionHeading
             kicker="Workflow"
-            title="Three steps, zero friction"
-            sub="No blank canvas, no template maze. Describe, style, go."
+            title="Three steps. Zero friction."
+            sub="No blank page paralysis, no login barriers. Describe, style, and deliver."
           />
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {STEPS.map((s, i) => (
               <Reveal key={s.n} delay={i * 0.1}>
-                <div className="relative h-full rounded-2xl border border-border bg-background/70 p-6 flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-orange-400 to-orange-600/50">
+                <div className="relative h-full rounded-2xl border border-border/80 bg-zinc-950/70 p-6 flex flex-col justify-between hover:border-orange-500/30 transition-all shadow-xs group">
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="font-mono text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-orange-400 to-orange-600/40">
                       {s.n}
                     </span>
-                    <div className="w-9 h-9 rounded-xl bg-muted border border-border text-foreground flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center group-hover:scale-105 transition-transform">
                       <s.icon className="w-4 h-4" />
                     </div>
                   </div>
-                  <h3 className="text-lg font-bold text-slate-100">{s.title}</h3>
-                  <p className="text-sm text-slate-400 font-medium leading-relaxed">
-                    {s.body}
-                  </p>
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-100 mb-2">{s.title}</h3>
+                    <p className="text-sm text-slate-400 font-medium leading-relaxed">
+                      {s.body}
+                    </p>
+                  </div>
                 </div>
               </Reveal>
             ))}
@@ -198,19 +145,20 @@ export default function LandingScrollSections({ onGetStarted }) {
         </div>
       </section>
 
-      {/* Real theme marquee */}
-      <section className="w-full border-t border-border/60 py-16 md:py-20 overflow-hidden">
+      {/* =====================================================================
+          3. Real Theme Shelf Marquee
+         ===================================================================== */}
+      <section className="w-full border-t border-border/70 py-16 md:py-24 overflow-hidden">
         <Reveal className="flex flex-col items-center text-center gap-3 mb-10 px-6">
-          <span className="inline-flex items-center gap-2 bg-orange-500/20 border border-orange-500/30 text-orange-400 rounded-full py-1.5 px-4 text-[10px] font-bold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-2 bg-orange-500/15 border border-orange-500/30 text-orange-400 rounded-full py-1.5 px-4 text-[10px] font-bold uppercase tracking-wider">
             <Palette className="w-3 h-3" />
             The theme shelf
           </span>
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-100">
-            Twelve looks, all hand-tuned
+            Twelve bespoke design systems
           </h2>
           <p className="text-sm text-slate-400 font-medium max-w-md">
-            Every theme ships with its own palette, heading and body fonts, and
-            a design brief the AI follows.
+            Each theme ships with its own palette, heading & body font pairing, and visual ruleset.
           </p>
         </Reveal>
 
@@ -222,15 +170,15 @@ export default function LandingScrollSections({ onGetStarted }) {
             {THEME_CHIPS.map((t, i) => (
               <div
                 key={`${t.id}-${i}`}
-                className="flex items-center gap-3 rounded-2xl border border-border bg-card/70 backdrop-blur-sm px-5 py-3.5 min-w-[210px] select-none"
+                className="flex items-center gap-3.5 rounded-2xl border border-border/80 bg-zinc-950/80 backdrop-blur-sm px-5 py-3.5 min-w-[220px] select-none hover:border-slate-500 transition-colors"
               >
                 <div className="flex -space-x-1.5">
                   <span
-                    className="w-4 h-4 rounded-full border border-black/20"
+                    className="w-4 h-4 rounded-full border border-black/30 shadow-xs"
                     style={{ backgroundColor: t.colors.primary }}
                   />
                   <span
-                    className="w-4 h-4 rounded-full border border-black/20"
+                    className="w-4 h-4 rounded-full border border-black/30 shadow-xs"
                     style={{ backgroundColor: t.colors.accent }}
                   />
                 </div>
@@ -238,8 +186,8 @@ export default function LandingScrollSections({ onGetStarted }) {
                   <div className="text-xs font-bold text-slate-100 truncate">
                     {t.name}
                   </div>
-                  <div className="text-[9px] text-slate-500 font-medium truncate">
-                    {t.fontFamily.heading} / {t.fontFamily.body}
+                  <div className="text-[10px] text-slate-400 font-mono truncate">
+                    {t.fontFamily.heading}
                   </div>
                 </div>
               </div>
@@ -248,23 +196,32 @@ export default function LandingScrollSections({ onGetStarted }) {
         </div>
       </section>
 
-      {/* Instant template strip */}
-      <section className="w-full border-t border-border/60 bg-card/30">
+      {/* =====================================================================
+          4. Instant Seeded Templates Strip
+         ===================================================================== */}
+      <section className="w-full border-t border-border/70 bg-[#121418]/60">
         <div className="w-full max-w-6xl mx-auto px-6 py-20 md:py-24">
           <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-10">
             <Reveal className="flex flex-col items-start text-left gap-2">
-              <span className="inline-flex items-center gap-2 bg-orange-500/20 border border-orange-500/30 text-orange-400 rounded-full py-1.5 px-4 text-[10px] font-bold uppercase tracking-wider w-fit">
+              <span className="inline-flex items-center gap-2 bg-orange-500/15 border border-orange-500/30 text-orange-400 rounded-full py-1.5 px-4 text-[10px] font-bold uppercase tracking-wider w-fit">
                 <LayoutTemplate className="w-3 h-3" />
                 Instant templates
               </span>
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-slate-100">
-                Start from a finished deck
+                Kickstart from a finished deck
               </h2>
               <p className="text-sm text-slate-400 font-medium max-w-md text-left">
-                Seeded, ready-to-edit decks — no AI round-trip. Redesign any of
-                them afterwards with one click.
+                Production-ready structures — zero waiting. Open, customize, and present immediately.
               </p>
             </Reveal>
+
+            <button
+              onClick={onGetStarted}
+              className="text-xs font-bold text-orange-400 hover:text-orange-300 flex items-center gap-1.5 self-start md:self-end hover:underline cursor-pointer"
+            >
+              <span>Explore all templates</span>
+              <ArrowUpRight className="w-4 h-4" />
+            </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-5">
@@ -272,16 +229,19 @@ export default function LandingScrollSections({ onGetStarted }) {
               const tTheme = themes.find((t) => t.id === tpl.themeId);
               return (
                 <Reveal key={tpl.id} delay={(i % 3) * 0.08}>
-                  <div className="group h-full rounded-2xl border border-border bg-background/70 hover:border-orange-500/40 hover:shadow-[0_20px_48px_-12px_rgba(234,88,12,0.15)] transition-all p-5 flex flex-col gap-3">
+                  <div 
+                    onClick={onGetStarted}
+                    className="group h-full rounded-2xl border border-border/80 bg-zinc-950/70 hover:border-orange-500/40 hover:shadow-[0_20px_48px_-12px_rgba(234,88,12,0.15)] transition-all p-5 flex flex-col gap-3 cursor-pointer"
+                  >
                     <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-bold px-2 py-1 rounded-lg border border-border text-muted-foreground uppercase tracking-wider">
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-lg border border-border text-slate-400 uppercase tracking-wider bg-white/5">
                         {tpl.category}
                       </span>
-                      <span className="text-[9px] font-bold text-muted-foreground">
+                      <span className="text-[10px] font-mono text-slate-400">
                         {tpl.slides.length} slides
                       </span>
                     </div>
-                    <div className="aspect-video rounded-lg border border-border/70 overflow-hidden relative">
+                    <div className="aspect-video rounded-lg border border-white/10 overflow-hidden relative group-hover:scale-[1.01] transition-transform">
                       <div
                         className="absolute inset-0"
                         style={{
@@ -290,12 +250,12 @@ export default function LandingScrollSections({ onGetStarted }) {
                         }}
                       />
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-md bg-black/30 text-white/80 backdrop-blur-sm">
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-black/40 text-white backdrop-blur-sm border border-white/10">
                           {tpl.name}
                         </span>
                       </div>
                     </div>
-                    <h3 className="text-sm font-bold text-slate-100 line-clamp-1">
+                    <h3 className="text-sm font-bold text-slate-100 line-clamp-1 group-hover:text-orange-400 transition-colors">
                       {tpl.name}
                     </h3>
                     <p className="text-xs text-slate-400 font-medium leading-relaxed line-clamp-2">
@@ -309,12 +269,14 @@ export default function LandingScrollSections({ onGetStarted }) {
         </div>
       </section>
 
-      {/* Final CTA */}
-      <section className="w-full border-t border-border/60">
+      {/* =====================================================================
+          5. Final Call-to-Action
+         ===================================================================== */}
+      <section className="w-full border-t border-border/70">
         <Reveal className="w-full max-w-6xl mx-auto px-6 py-20 md:py-28">
-          <div className="relative rounded-3xl border border-orange-500/25 bg-gradient-to-br from-orange-500/10 via-transparent to-cyan-500/10 overflow-hidden p-10 md:p-16 text-center">
-            <div className="absolute -top-20 -left-20 w-64 h-64 bg-orange-500/15 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-24 -right-20 w-72 h-72 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="relative rounded-3xl border border-orange-500/30 bg-gradient-to-br from-orange-500/10 via-[#16181d] to-cyan-500/10 overflow-hidden p-10 md:p-16 text-center shadow-[0_24px_80px_rgba(0,0,0,0.4)]">
+            <div className="absolute -top-24 -left-24 w-72 h-72 bg-orange-500/15 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-24 -right-24 w-80 h-80 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
 
             <div className="relative flex flex-col items-center gap-6">
               <div className="w-12 h-12 rounded-2xl bg-orange-500/20 border border-orange-500/30 text-orange-400 flex items-center justify-center shadow-xs">
@@ -322,24 +284,23 @@ export default function LandingScrollSections({ onGetStarted }) {
               </div>
               <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-100 leading-[1.12] max-w-2xl">
                 Your next deck is{' '}
-                <span className="font-cursive text-orange-500 font-medium lowercase">
+                <span className="font-cursive text-orange-500 font-medium lowercase text-[1.15em] relative inline-block pr-1">
                   one sentence
                 </span>{' '}
                 away
               </h2>
               <p className="text-sm sm:text-base text-slate-400 font-medium leading-relaxed max-w-lg">
-                No sign-up wall for building — just describe the topic and let
-                SlideOS do the layout, theme and formatting.
+                No sign-up wall. Type your topic and watch SlideOS generate, style, and polish your entire presentation.
               </p>
               <button
                 onClick={onGetStarted}
-                className="group inline-flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold px-7 py-3.5 rounded-xl transition-all cursor-pointer shadow-[0_16px_40px_-12px_rgba(234,88,12,0.5)] border-t border-white/20 border-x border-white/10 active:scale-95"
+                className="group inline-flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold px-7 py-3.5 rounded-xl transition-all cursor-pointer shadow-[0_16px_40px_-12px_rgba(234,88,12,0.45)] border-t border-white/20 border-x border-white/10 active:scale-95"
               >
                 <span>Start building free</span>
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
               </button>
 
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
+              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-slate-400 text-xs font-semibold">
                 <span className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-orange-500" />
                   Free to start
@@ -350,7 +311,7 @@ export default function LandingScrollSections({ onGetStarted }) {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-orange-500" />
-                  Share links
+                  Shareable links
                 </span>
               </div>
             </div>
