@@ -873,9 +873,12 @@ function statGrid(roles, theme, background) {
       title: parts[0] || item.slice(0, 24),
       body: parts.slice(1).join("\n"),
       titleSize: 30,
-      titleColor: theme.accent,
-      fill: CARD_FILL,
-      border: CARD_BORDER,
+      titleColor: theme.accent || theme.primary,
+      bodyColor: theme.textMuted || theme.text,
+      fill: cardFill(theme),
+      border: cardBorder(theme),
+      radius: theme.cardStyle?.radius || "0.75rem",
+      shadow: theme.cardStyle?.shadow || "0 4px 16px -2px rgba(0,0,0,0.05)",
     };
   });
 
@@ -906,8 +909,12 @@ function agenda(roles, theme, background) {
       body: parts.slice(1).join("\n"),
       tag: String(i + 1).padStart(2, "0"),
       tagFill: theme.accent || theme.primary,
-      fill: CARD_FILL,
-      border: CARD_BORDER,
+      fill: cardFill(theme),
+      border: cardBorder(theme),
+      titleColor: theme.text,
+      bodyColor: theme.textMuted,
+      radius: theme.cardStyle?.radius || "0.75rem",
+      shadow: theme.cardStyle?.shadow || "0 4px 16px -2px rgba(0,0,0,0.05)",
     };
   });
 
@@ -1050,8 +1057,12 @@ function modern(roles, theme, background) {
       h: 1.5,
       title,
       body,
-      fill: CARD_FILL,
-      border: CARD_BORDER,
+      fill: cardFill(theme),
+      border: cardBorder(theme),
+      titleColor: theme.text,
+      bodyColor: theme.textMuted,
+      radius: theme.cardStyle?.radius || "0.75rem",
+      shadow: theme.cardStyle?.shadow || "0 4px 16px -2px rgba(0,0,0,0.05)",
     };
   });
 

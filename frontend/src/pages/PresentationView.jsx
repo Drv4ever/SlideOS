@@ -1,4 +1,4 @@
-﻿import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { Reorder } from "framer-motion";
 import { exportDeckToPPTX } from "../utils/pptxExport";
@@ -40,9 +40,14 @@ import {
   ChevronUp,
   ChevronDown,
   Share2,
+  Stethoscope,
+  Bot,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { ShareDialog } from "../components/ShareDialog";
+import SlideAgentSidebar from "../components/agent/SlideAgentSidebar";
+import PitchDoctorModal from "../components/agent/PitchDoctorModal";
+import CustomModelDialog from "../components/agent/CustomModelDialog";
 import {
   Pagination,
   PaginationContent,
@@ -75,6 +80,7 @@ import SlideStage from "../components/SlideStage";
 // Design-aware editing canvas — renders the designed slide and overlays the
 // edit affordances (click/drag/double-click) that write back to slide roles.
 import DesignCanvas from "../components/DesignCanvas";
+import { DesignPanel } from "../components/DesignPanel";
 
 // Compact designed thumbnail — the SAME rendering engine as the canvas,
 // present overlay, and PPTX export (computeSlideLayout -> SlideStage), just
@@ -201,6 +207,75 @@ export default function PresentationView() {
   const [remixingSlide, setRemixingSlide] = useState(false);
   const [generatingImage, setGeneratingImage] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [agentSidebarOpen, setAgentSidebarOpen] = useState(false);
+  const [pitchDoctorOpen, setPitchDoctorOpen] = useState(false);
+  const [customModelOpen, setCustomModelOpen] = useState(false);
+
+  const handleApplyAgentActions = useCallback((actions) => {
+    if (!Array.isArray(actions) || actions.length === 0) return;
+
+    setSlides((prevSlides) => {
+      let nextSlides = [...prevSlides];
+
+      actions.forEach((action) => {
+        const { type, params } = action;
+        if (!params) return;
+
+        if (type === "change_layout" && typeof params.slideIndex === "number") {
+          const idx = params.slideIndex;
+          if (nextSlides[idx]) {
+            nextSlides[idx] = {
+              ...nextSlides[idx],
+              layout: params.layout,
+              layoutPattern: params.layout,
+            };
+          }
+        } else if (type === "update_slide" && typeof params.slideIndex === "number") {
+          const idx = params.slideIndex;
+          if (nextSlides[idx]) {
+            nextSlides[idx] = {
+              ...nextSlides[idx],
+              heading: params.heading !== undefined ? params.heading : nextSlides[idx].heading,
+              content: Array.isArray(params.content) ? params.content : nextSlides[idx].content,
+              imageKeyword: params.imageKeyword || nextSlides[idx].imageKeyword,
+            };
+          }
+        } else if (type === "insert_slide" && typeof params.index === "number") {
+          const insertIdx = Math.max(0, Math.min(nextSlides.length, params.index));
+          const newSlide = {
+            id: `slide-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            heading: params.heading || "New Slide",
+            content: Array.isArray(params.content) ? params.content : ["Key point"],
+            layout: params.layout || "content-only",
+            imageKeyword: params.imageKeyword || "",
+          };
+          nextSlides.splice(insertIdx, 0, newSlide);
+        } else if (type === "delete_slide" && typeof params.slideIndex === "number") {
+          const delIdx = params.slideIndex;
+          if (nextSlides.length > 1 && nextSlides[delIdx]) {
+            nextSlides.splice(delIdx, 1);
+          }
+        } else if (type === "reorder_slide" && typeof params.fromIndex === "number" && typeof params.toIndex === "number") {
+          const { fromIndex, toIndex } = params;
+          if (nextSlides[fromIndex] && toIndex >= 0 && toIndex < nextSlides.length) {
+            const [moved] = nextSlides.splice(fromIndex, 1);
+            nextSlides.splice(toIndex, 0, moved);
+          }
+        } else if (type === "generate_speaker_notes" && typeof params.slideIndex === "number") {
+          const idx = params.slideIndex;
+          setSlideNotes((prevNotes) => {
+            const nextNotes = [...prevNotes];
+            nextNotes[idx] = params.notes;
+            return nextNotes;
+          });
+        }
+      });
+
+      return nextSlides;
+    });
+
+    toast.success("Copilot applied edits — Press Ctrl+Z to undo anytime");
+  }, [setSlides, setSlideNotes]);
 
   const activeSlide = slides[activeIndex];
 
@@ -235,6 +310,32 @@ export default function PresentationView() {
         : slide
     );
     setSlides(updated);
+  };
+
+  const applyThemeToDeck = (themeOpts) => {
+    if (themeOpts.themeId) setThemeIdState(themeOpts.themeId);
+    setDesignTheme((prev) => ({
+      ...prev,
+      ...(themeOpts.background?.value ? { background: themeOpts.background.value } : {}),
+      ...(themeOpts.textColor ? { text: themeOpts.textColor, textMuted: `${themeOpts.textColor}B3` } : {}),
+      ...(themeOpts.accent ? { primary: themeOpts.accent, accent: themeOpts.accent } : {}),
+      ...(themeOpts.fontFamily ? { bodyFont: themeOpts.fontFamily } : {}),
+      ...(themeOpts.headingFont ? { headingFont: themeOpts.headingFont } : {}),
+      ...(themeOpts.mode ? { mode: themeOpts.mode } : {}),
+    }));
+    if (themeOpts.background) {
+      setSlides((prev) =>
+        prev.map((s) => ({ ...s, background: themeOpts.background }))
+      );
+    }
+    toast.success("Theme applied to all slides");
+  };
+
+  const applyThemeToSlide = (themeOpts) => {
+    if (themeOpts.background) {
+      updateSlideBackground(themeOpts.background);
+    }
+    toast.success("Theme applied to current slide");
   };
 
     // ---- Design-block editing (canvas) -----------------------------
@@ -651,68 +752,6 @@ export default function PresentationView() {
     }, 0);
   };
 
-  const themeButtons = [
-    {
-      label: "Selected Theme",
-      apply: () => {
-        setThemeIdState(themeId || "cornflower");
-        applyTheme(
-          {
-            background: { type: "color", value: defaultTheme.background },
-            textColor: defaultTheme.text,
-            accent: defaultTheme.accent,
-            fontFamily: bodyFont,
-          },
-          true
-        );
-      },
-    },
-    {
-      label: "MS Fluent",
-      apply: () => {
-        setThemeIdState("fluent");
-        applyTheme({
-          background: { type: "color", value: "#f3f2f1" },
-          textColor: "#201f1e",
-          fontFamily: "Segoe UI",
-        }, true);
-      },
-    },
-    {
-      label: "Noir Slate",
-      apply: () => {
-        setThemeIdState("noir");
-        applyTheme({
-          background: { type: "color", value: "#0f172a" },
-          textColor: "#f8fafc",
-        }, true);
-      },
-    },
-    {
-      label: "Deep Indigo",
-      apply: () => {
-        setThemeIdState("indigo");
-        applyTheme({
-          background: {
-            type: "gradient",
-            value: "linear-gradient(135deg, #ea580c, #fb923c)",
-          },
-          textColor: "#ffffff",
-        }, true);
-      },
-    },
-    {
-      label: "Clean Light",
-      apply: () => {
-        setThemeIdState("plain");
-        applyTheme({
-          background: { type: "color", value: "#ffffff" },
-          textColor: "#0f172a",
-        }, true);
-      },
-    },
-  ];
-
   // Canonical outline conversion: derives heading/content/image through the
   // same extractSlideRoles the design engine uses, so saving/round-tripping
   // never changes how a slide looks.
@@ -1091,109 +1130,20 @@ export default function PresentationView() {
               </div>
             </div>
           ) : (
-            /* DESIGN CONFIGS TAB - Single scrollbar if contents grow */
-            <div className="flex flex-col gap-5 text-left overflow-y-auto pr-1 flex-1 scroll-smooth [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:hover:bg-foreground/20">
-              
-              {/* Background Color Picker */}
-              <div className="flex flex-col gap-2 shrink-0">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">
-                  Slide Fill Color
-                </span>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="color"
-                    value={
-                      activeSlide?.background?.type === "color"
-                        ? activeSlide.background.value
-                        : designTheme.background
-                    }
-                    onChange={(e) =>
-                      updateSlideBackground({
-                        type: "color",
-                        value: e.target.value,
-                      })
-                    }
-                    className="w-12 h-10 border-0 rounded-xl cursor-pointer bg-transparent shrink-0 shadow-sm outline-none"
-                  />
-                  <div className="flex-1 text-xs text-sidebar-accent-foreground font-mono select-all bg-sidebar-accent border border-border py-2 px-3 rounded-xl shadow-2xs">
-                    {activeSlide?.background?.value || designTheme.background}
-                  </div>
-                </div>
-              </div>
-
-              {/* Layout Patterns Selection */}
-              {/* Theme buttons grid */}
-              <div className="flex flex-col gap-2.5">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">
-                  Quick Themes
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  {themeButtons.map((item) => (
-                    <button 
-                      key={item.label} 
-                      onClick={item.apply} 
-                      className="flex items-center gap-1.5 justify-center py-2 px-1 border border-border rounded-xl bg-sidebar-accent hover:bg-sidebar-accent/80 text-xs font-bold text-sidebar-accent-foreground transition-all cursor-pointer active:scale-[0.98]"
-                    >
-                      <Palette className="w-3.5 h-3.5 text-orange-500" />
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Fonts */}
-              <div className="flex flex-col gap-2.5">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">
-                  Fonts
-                </span>
-                <div className="flex flex-col gap-2">
-                  <label htmlFor="heading-font" className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    Heading font
-                  </label>
-                  <select
-                    id="heading-font"
-                    value={designTheme.headingFont}
-                    onChange={(e) =>
-                      setDesignTheme((prev) => ({ ...prev, headingFont: e.target.value }))
-                    }
-                    className="w-full bg-sidebar-accent border border-border/80 rounded-xl px-3 py-2.5 text-sm text-sidebar-accent-foreground focus:ring-1.5 focus:ring-orange-500/25 focus:border-orange-500 outline-none transition-all cursor-pointer"
-                  >
-                    {FONT_CHOICES.map((f) => (
-                      <option key={f.value} value={f.value}>{f.label}</option>
-                    ))}
-                  </select>
-
-                  <label htmlFor="body-font" className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                    Body font
-                  </label>
-                  <select
-                    id="body-font"
-                    value={designTheme.bodyFont}
-                    onChange={(e) =>
-                      setDesignTheme((prev) => ({ ...prev, bodyFont: e.target.value }))
-                    }
-                    className="w-full bg-sidebar-accent border border-border/80 rounded-xl px-3 py-2.5 text-sm text-sidebar-accent-foreground focus:ring-1.5 focus:ring-orange-500/25 focus:border-orange-500 outline-none transition-all cursor-pointer"
-                  >
-                    {FONT_CHOICES.map((f) => (
-                      <option key={f.value} value={f.value}>{f.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Speaker Notes */}
-              <div className="flex flex-col gap-2 flex-1 min-h-[140px]">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none">
-                  Presenter Notes
-                </span>
-                <textarea
-                  value={slideNotes[activeIndex] || ""}
-                  onChange={(e) => updateSlideNote(activeIndex, e.target.value)}
-                  placeholder="Write speaker notes here to guide your talk..."
-                  className="w-full border border-border rounded-xl p-3 text-xs text-sidebar-accent-foreground bg-sidebar-accent focus:ring-1.5 focus:ring-orange-500/20 focus:border-orange-500 outline-none resize-none leading-relaxed flex-1 shadow-2xs"
-                />
-              </div>
-
+            /* DESIGN STUDIO TAB - Lattice-inspired full theme system & live token editor */
+            <div className="flex-1 overflow-y-auto pr-1">
+              <DesignPanel
+                themeId={themeIdState || themeId || "cornflower"}
+                designTheme={designTheme}
+                setDesignTheme={setDesignTheme}
+                activeSlide={activeSlide}
+                updateSlideBackground={updateSlideBackground}
+                applyThemeToDeck={applyThemeToDeck}
+                applyThemeToSlide={applyThemeToSlide}
+                slideNotes={slideNotes}
+                activeIndex={activeIndex}
+                updateSlideNote={updateSlideNote}
+              />
             </div>
           )}
         </div>
@@ -1320,6 +1270,24 @@ export default function PresentationView() {
                 className="flex items-center gap-1.5 bg-card border border-border/95 text-foreground/80 hover:bg-muted disabled:opacity-40 transition-all font-bold px-2.5 py-1.5 rounded-xl text-xs cursor-pointer active:scale-95 shadow-2xs"
               >
                 <Redo2 className="w-4 h-4 text-muted-foreground" />
+              </button>
+
+              <button
+                onClick={() => setPitchDoctorOpen(true)}
+                className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition-all font-bold px-3 py-1.5 rounded-xl text-xs cursor-pointer active:scale-95 shadow-2xs"
+                title="Pitch Doctor & Deck Auditor"
+              >
+                <Stethoscope className="w-4 h-4 text-emerald-500" />
+                <span>Audit</span>
+              </button>
+
+              <button
+                onClick={() => setAgentSidebarOpen(true)}
+                className="flex items-center gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white transition-all font-bold px-3 py-1.5 rounded-xl text-xs cursor-pointer active:scale-95 shadow-xs"
+                title="Open SlideOS Copilot Agent"
+              >
+                <Sparkles className="w-4 h-4 text-white" />
+                <span>Copilot</span>
               </button>
 
               <button
@@ -1586,6 +1554,32 @@ export default function PresentationView() {
         onOpenChange={setShareOpen}
       />
     )}
+
+    <SlideAgentSidebar
+      open={agentSidebarOpen}
+      onOpenChange={setAgentSidebarOpen}
+      slides={slides}
+      activeIndex={activeIndex}
+      theme={designTheme}
+      presentationTitle={presentationTitle}
+      onApplyActions={handleApplyAgentActions}
+      onOpenPitchDoctor={() => setPitchDoctorOpen(true)}
+      onOpenSettings={() => setCustomModelOpen(true)}
+    />
+
+    <PitchDoctorModal
+      open={pitchDoctorOpen}
+      onOpenChange={setPitchDoctorOpen}
+      slides={slides}
+      theme={designTheme}
+      presentationTitle={presentationTitle}
+      onApplyActions={handleApplyAgentActions}
+    />
+
+    <CustomModelDialog
+      open={customModelOpen}
+      onOpenChange={setCustomModelOpen}
+    />
     </>
   );
 }

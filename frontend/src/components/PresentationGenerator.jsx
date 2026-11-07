@@ -16,7 +16,8 @@ import {
   Layers, 
   ChevronRight, 
   ChevronLeft,
-  LayoutTemplate 
+  LayoutTemplate,
+  Eye,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from './ui/button';
@@ -25,6 +26,7 @@ import { Card } from './ui/card';
 import { savePresentation } from '../services/presentationService';
 import { themes } from '../utils/themes';
 import { DECK_TEMPLATES, templateToDeck } from '../utils/deckTemplates';
+import { ThemePreviewDialog } from './ThemePreviewDialog';
 
 export function PresentationGenerator({ onThemeChange }) {
   const navigate = useNavigate();
@@ -37,6 +39,7 @@ export function PresentationGenerator({ onThemeChange }) {
   const [scenario, setScenario] = useState('auto');
   const [selectedTheme, setSelectedTheme] = useState('cornflower');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [previewThemeModal, setPreviewThemeModal] = useState({ isOpen: false, themeId: 'cornflower' });
 
   
   // Controls which dashboard layout is displayed:
@@ -514,10 +517,23 @@ export function PresentationGenerator({ onThemeChange }) {
                             <p className="text-muted-foreground text-xs mt-0.5">{theme.fontFamily?.heading} / {theme.fontFamily?.body}</p>
                           </div>
                           
-                          <div className="flex gap-1 bg-sidebar-accent p-1.5 rounded-lg border border-border">
-                            <div className="w-4 h-4 rounded-full border border-white" style={{ backgroundColor: theme.colors.primary }} />
-                            <div className="w-4 h-4 rounded-full border border-white" style={{ backgroundColor: theme.colors.accent }} />
-                            <div className="w-4 h-4 rounded-full border border-border" style={{ backgroundColor: theme.colors.background }} />
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPreviewThemeModal({ isOpen: true, themeId: theme.id });
+                              }}
+                              className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-muted hover:bg-muted/80 text-foreground border border-border/80 flex items-center gap-1 cursor-pointer transition-all"
+                              title="Preview theme demo slides"
+                            >
+                              <Eye className="w-3.5 h-3.5 text-orange-500" />
+                              <span>Preview</span>
+                            </button>
+                            <div className="flex gap-1 bg-sidebar-accent p-1.5 rounded-lg border border-border">
+                              <div className="w-4 h-4 rounded-full border border-white" style={{ backgroundColor: theme.colors.primary }} />
+                              <div className="w-4 h-4 rounded-full border border-white" style={{ backgroundColor: theme.colors.accent }} />
+                              <div className="w-4 h-4 rounded-full border border-border" style={{ backgroundColor: theme.colors.background }} />
+                            </div>
                           </div>
                         </div>
                       </motion.div>
@@ -561,7 +577,18 @@ export function PresentationGenerator({ onThemeChange }) {
                     >
                       <div className="flex items-center justify-between">
                         <h3 className="font-bold text-foreground text-sm">{theme.name}</h3>
-                        <div className="flex gap-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPreviewThemeModal({ isOpen: true, themeId: theme.id });
+                            }}
+                            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer transition-all"
+                            title="Preview theme demo slides"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-orange-500" />
+                          </button>
                           <div className="w-3.5 h-3.5 rounded-full border border-white" style={{ backgroundColor: theme.colors.primary }} />
                           <div className="w-3.5 h-3.5 rounded-full border border-white" style={{ backgroundColor: theme.colors.accent }} />
                         </div>

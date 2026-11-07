@@ -57,6 +57,13 @@ function fontFamily(name) {
   return `${quoted}, ${generic}`;
 }
 
+const toCss = (color, fallback = "transparent") => {
+  if (!color) return fallback;
+  const s = String(color).trim();
+  if (s.startsWith("#") || s.startsWith("rgb") || s.startsWith("hsl") || s.startsWith("linear")) return s;
+  return `#${s}`;
+};
+
 // Shared designed slide renderer (block design).
 // Renders the design description from computeSlideLayout on a 10 x 5.625 in
 // slide: accent bar, serif headings, cards, image panels, big stat, footers.
@@ -254,14 +261,16 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
       {desc.cards?.map((c, i) => (
         <div
           key={`c-${i}`}
-          className="absolute rounded-lg border overflow-hidden"
+          className="absolute border overflow-hidden"
           style={{
             left: `${pctX(c.x)}%`,
             top: `${pctY(c.y)}%`,
             width: `${pctW(c.w)}%`,
             height: `${pctH(c.h)}%`,
-            background: "#F8F9FA",
-            borderColor: "#E8E8F0",
+            background: toCss(c.fill, "#F8F9FA"),
+            borderColor: toCss(c.border, "#E8E8F0"),
+            borderRadius: c.radius || "0.875rem",
+            boxShadow: c.shadow || "0 6px 20px -3px rgba(0,0,0,0.06)",
             paddingTop: `${pctH(0.12)}%`,
             paddingBottom: `${pctH(0.12)}%`,
             paddingRight: `${pctW(0.18)}%`,
@@ -279,7 +288,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
                 top: `${pctH(0.14)}%`,
                 width: `${pctW(0.38)}%`,
                 height: `${pctH(0.38)}%`,
-                background: c.tagFill || "#111827",
+                background: toCss(c.tagFill, "#111827"),
                 color: "#ffffff",
                 fontSize: pt(c.tagSize || 11),
                 fontWeight: 700,
@@ -294,7 +303,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
               fontSize: pt(c.titleSize || 15),
               fontWeight: 700,
               fontFamily: fontFamily(c.font || accentFont),
-              color: c.titleColor || "#111827",
+              color: toCss(c.titleColor, "#111827"),
               lineHeight: 1.1,
             }}
           >
@@ -305,7 +314,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
               style={{
                 fontSize: pt(c.bodySize || 11),
                 fontFamily: fontFamily(c.font || bodyFont),
-                color: "#3A3A3A",
+                color: toCss(c.bodyColor, "#4B5563"),
                 marginTop: `${pctH(0.05)}%`,
                 whiteSpace: "pre-wrap",
                 overflowWrap: "break-word",
@@ -390,7 +399,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
                 fontSize: pt(col.titleSize || 18),
                 fontWeight: 700,
                 fontFamily: fontFamily(accentFont),
-                color: col.titleColor || "#111827",
+                color: toCss(col.titleColor, "#111827"),
                 lineHeight: 1.1,
               }}
             >
@@ -408,7 +417,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
               height: `${pctH(0.5)}%`,
               fontSize: pt(item.size || 17),
               fontFamily: fontFamily(item.font || bodyFont),
-              color: item.color,
+              color: toCss(item.color, "#374151"),
               lineHeight: 1.2,
               overflow: "hidden",
               overflowWrap: "break-word",
