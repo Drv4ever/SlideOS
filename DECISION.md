@@ -94,6 +94,15 @@ SlideOS is a full-stack, AI-powered presentation engineering platform. Unlike st
 
 ---
 
+### 3.9. Motion Architecture & Anti-Buzzword Visual Restraint
+- **Decision**: Replaced all generic AI sparkle/star iconography and meta-marketing phrases with hardware-style technical indicators (pulsing status dots, OpenXML pipeline badges) and implemented a 3D scroll-linked perspective motion system (`useScroll`, `useTransform`, `transformPerspective: 1200px`) paired with spring physics on card interactions.
+- **Why**:
+  1. **Elimination of "AI Slop" Stereotypes**: Ubiquitous star/sparkle icons have become synonymous with low-effort generative wrappers. Technical credibility is earned through tangible product capabilities (OpenXML compliance, mathematical line-height balancing, deterministic typography), not sparkle decorations.
+  2. **Tactile 3D Scroll Physics**: Rather than passive element fade-ins, the Hero Studio Stage tilts subtly on the 3D X-axis (`rotateX(14deg)`) as the user scrolls, creating realistic physical depth akin to high-end hardware demonstrations.
+  3. **Real-Time Scroll Progress Tracking**: A top-anchored gradient progress rail provides instantaneous visual feedback on viewport depth without impeding page rendering performance.
+
+---
+
 # 4. System Architecture & Data Flow
 
 ```mermaid
