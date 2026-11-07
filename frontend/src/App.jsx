@@ -1,9 +1,11 @@
+import { useState, useEffect, lazy, Suspense } from 'react';
+import { Routes, Route, useLocation } from "react-router-dom";
 import { Header } from './components/Header.jsx';
 import { Footer } from './components/Footer.jsx';
-import { useState, lazy, Suspense } from 'react';
-import { Routes, Route, useLocation } from "react-router-dom";
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
-import { AuthForm } from './components/AuthForm.jsx';
+import { SidebarProvider, SidebarTrigger } from './components/ui/sidebar.jsx';
+import { AppSidebar } from './components/AppSidebar.jsx';
+import { themes } from './utils/themes';
 
 const PresentationGenerator = lazy(() =>
   import('./components/PresentationGenerator.jsx').then((m) => ({
@@ -41,10 +43,6 @@ function getStoredToken() {
   }
 }
 
-import { SidebarProvider, SidebarTrigger } from './components/ui/sidebar.jsx';
-import { AppSidebar } from './components/AppSidebar.jsx';
-import { themes } from './utils/themes';
-
 const DEFAULT_THEME =
   themes.find((t) => t.id === 'cornflower') || themes[0];
 
@@ -55,6 +53,7 @@ export default function App() {
   const location = useLocation();
 
   const isPresentationRoute = location.pathname.includes("presentation-view");
+  const isLandingRoute = location.pathname === "/landing";
 
   const [presentationTheme, setPresentationTheme] = useState({
     name: DEFAULT_THEME?.name || 'Cornflower Blue',
@@ -64,6 +63,14 @@ export default function App() {
       body: 'DM Sans'
     }
   });
+
+  useEffect(() => {
+    const handleAuthChange = () => {
+      setIsAuthenticated(getStoredToken() !== null);
+    };
+    window.addEventListener("auth-state-changed", handleAuthChange);
+    return () => window.removeEventListener("auth-state-changed", handleAuthChange);
+  }, []);
 
   const handleAuthSuccess = () => {
     setIsAuthenticated(true);
@@ -81,6 +88,8 @@ export default function App() {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setIsAuthenticated(false);
+    window.dispatchEvent(new CustomEvent("auth-state-changed", { detail: null }));
+    window.dispatchEvent(new CustomEvent("refresh-sidebar-decks"));
   };
 
   const mainContent = (
@@ -92,82 +101,62 @@ export default function App() {
       }
     >
       <Routes>
-      <Route 
-        path="/" 
-        element={
-          isAuthenticated ? (
+        {/* Core Generator: Accessible to ANYONE with ZERO login wall */}
+        <Route 
+          path="/" 
+          element={
             <PresentationGenerator 
               onThemeChange={handleThemeChange} 
             />
-          ) : (
+          } 
+        />
+
+        {/* Outline Editor: Open to all */}
+        <Route 
+          path="/preview" 
+          element={<PresentationPreview />}
+        />
+
+        {/* Visual Canvas Editor & Presenter: Open to all */}
+        <Route 
+          path="/presentation-view" 
+          element={<PresentationView />}
+        />
+
+        {/* Presentations Library: Works with local storage + cloud */}
+        <Route
+          path="/my-presentations"
+          element={<MyPresentations />}
+        />
+
+        {/* Public share viewer */}
+        <Route
+          path="/share/:id"
+          element={<ShareView />}
+        />
+
+        {/* Optional marketing landing page */}
+        <Route
+          path="/landing"
+          element={
             <LandingPage
               onAuthSuccess={handleAuthSuccess}
               theme={presentationTheme}
             />
-          )
-        } 
-      />
-
-      <Route 
-        path="/preview" 
-        element={
-          isAuthenticated ? (
-            <PresentationPreview />
-          ) : (
-            <AuthForm
-              onAuthSuccess={handleAuthSuccess}
-              theme={presentationTheme}
-            />
-          )
-        }
-      />
-
-      <Route 
-        path="presentation-view" 
-        element={
-          isAuthenticated ? (
-            <PresentationView/>
-          ) : (
-            <AuthForm
-              onAuthSuccess={handleAuthSuccess}
-              theme={presentationTheme}
-            />
-          )
-        }
-      />
-
-      <Route
-        path="/my-presentations"
-        element={
-          isAuthenticated ? (
-            <MyPresentations />
-          ) : (
-            <AuthForm
-              onAuthSuccess={handleAuthSuccess}
-              theme={presentationTheme}
-            />
-          )
-        }
-      />
-
-      {/* Public share viewer — intentionally NOT auth-gated so anyone with a
-          link can present a deck. */}
-      <Route
-        path="/share/:id"
-        element={<ShareView />}
-      />
-    </Routes>
+          }
+        />
+      </Routes>
     </Suspense>
   );
 
   // Presentation route is fullscreen
-if (isPresentationRoute) {
+  if (isPresentationRoute) {
     return (
-<ErrorBoundary>
-      <div
+      <ErrorBoundary>
+        <div
           className="min-h-screen transition-all duration-500 bg-background"
           style={{
-          fontFamily: `${presentationTheme.fontFamily?.body || 'Inter'}, sans-serif`,
+            fontFamily: `${presentationTheme.fontFamily?.body || 'Inter'}, sans-serif`,
           }}
         >
           {mainContent}
@@ -176,6 +165,23 @@ if (isPresentationRoute) {
     );
   }
 
+  // Standalone landing page if visited explicitly
+  if (isLandingRoute) {
+    return (
+      <ErrorBoundary>
+        <div
+          className="min-h-screen transition-all duration-500 bg-background"
+          style={{
+            fontFamily: `${presentationTheme.fontFamily?.body || 'Inter'}, sans-serif`,
+          }}
+        >
+          {mainContent}
+        </div>
+      </ErrorBoundary>
+    );
+  }
+
+  // Standard frictionless workspace for EVERY user
   return (
     <ErrorBoundary>
       <div 
@@ -184,35 +190,28 @@ if (isPresentationRoute) {
           fontFamily: `${presentationTheme.fontFamily?.body || 'Inter'}, sans-serif`,
         }}
       >
-        {isAuthenticated ? (
-          <SidebarProvider>
+        <SidebarProvider>
+          <div className="print:hidden">
+            <AppSidebar onLogout={handleLogout} />
+          </div>
+          <div className="flex flex-1 flex-col min-h-svh print:block">
             <div className="print:hidden">
-              <AppSidebar onLogout={handleLogout} />
+              <Header
+                themeColors={presentationTheme}
+                isAuthenticated={isAuthenticated}
+                onLogout={handleLogout}
+              />
             </div>
-            <div className="flex flex-1 flex-col min-h-svh print:block">
-              <div className="print:hidden">
-                <Header
-                  themeColors={presentationTheme}
-                  isAuthenticated={isAuthenticated}
-                />
-              </div>
-              <div className="flex flex-1 flex-col p-4 print:p-0">
+            <div className="flex flex-1 flex-col p-4 print:p-0">
               <div className="flex items-center gap-2 mb-2 print:hidden">
                 <SidebarTrigger />
               </div>
               <main className="flex-1 overflow-y-auto bg-card rounded-2xl border border-border shadow-md p-6 md:p-8 print:overflow-visible print:bg-transparent print:border-0 print:shadow-none print:rounded-none print:p-0">
                 {mainContent}
               </main>
-              </div>
             </div>
-          </SidebarProvider>
-        ) : (
-          <div className="flex-1 min-h-screen overflow-y-auto">
-            <main>
-              {mainContent}
-            </main>
           </div>
-)}
+        </SidebarProvider>
       </div>
     </ErrorBoundary>
   );
