@@ -165,17 +165,11 @@ export default function LandingPage({ onAuthSuccess, theme }) {
             />
             <button
               type="submit"
-              disabled={!promptText.trim() || isSubmitting}
+              disabled={!promptText.trim()}
               className="bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs py-2.5 px-5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-sm border-t border-white/20 border-x border-white/10 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? (
-                <span>Please wait...</span>
-              ) : (
-                <>
-                  <span>Generate Deck</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </>
-              )}
+              <span>Generate Deck</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </form>
 
@@ -280,7 +274,7 @@ export default function LandingPage({ onAuthSuccess, theme }) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => { setShowAuthModal(false); setIsSubmitting(false); }}
+              onClick={() => setShowAuthModal(false)}
               className="absolute inset-0 bg-black/50 backdrop-blur-sm"
             />
 
@@ -294,7 +288,7 @@ export default function LandingPage({ onAuthSuccess, theme }) {
             >
               {/* Close Button */}
               <button 
-                onClick={() => { setShowAuthModal(false); setIsSubmitting(false); }}
+                onClick={() => setShowAuthModal(false)}
                 aria-label="Close authentication dialog"
                 className="absolute top-4 right-4 text-slate-500 hover:text-slate-100 transition-colors cursor-pointer bg-transparent border-0 outline-none"
               >
