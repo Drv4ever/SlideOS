@@ -22,17 +22,17 @@ import { AuthForm } from './AuthForm';
 const engineLinks = [
   {
     title: 'Creative Engine',
-    href: '/?engine=creative',
+    href: '/create?engine=creative',
     description: 'Generate visually stunning presentations with AI-powered design.',
   },
   {
     title: 'Outline Planner',
-    href: '/?engine=outline',
+    href: '/create?engine=outline',
     description: 'Structure your ideas into a clear, well-organized outline.',
   },
   {
     title: 'Minimalist Studio',
-    href: '/?engine=minimalist',
+    href: '/create?engine=minimalist',
     description: 'Clean, focused slides that let your content shine.',
   },
 ];
@@ -109,6 +109,12 @@ export function Header({ themeColors, isAuthenticated, onLogout }) {
                         ))}
                       </ul>
                     </NavigationMenuContent>
+                  </NavigationMenuItem>
+
+                  <NavigationMenuItem>
+                    <NavigationMenuLink asChild className={navigationMenuTriggerStyle()}>
+                      <Link to="/create">New Deck</Link>
+                    </NavigationMenuLink>
                   </NavigationMenuItem>
 
                   <NavigationMenuItem>

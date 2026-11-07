@@ -53,7 +53,7 @@ export default function App() {
   const location = useLocation();
 
   const isPresentationRoute = location.pathname.includes("presentation-view");
-  const isLandingRoute = location.pathname === "/landing";
+  const isLandingRoute = location.pathname === "/" || location.pathname === "/landing";
 
   const [presentationTheme, setPresentationTheme] = useState({
     name: DEFAULT_THEME?.name || 'Cornflower Blue',
@@ -101,9 +101,37 @@ export default function App() {
       }
     >
       <Routes>
-        {/* Core Generator: Accessible to ANYONE with ZERO login wall */}
+        {/* Landing Page: Visible FIRST when anyone opens the site */}
         <Route 
           path="/" 
+          element={
+            <LandingPage
+              onAuthSuccess={handleAuthSuccess}
+              theme={presentationTheme}
+            />
+          } 
+        />
+        <Route 
+          path="/landing" 
+          element={
+            <LandingPage
+              onAuthSuccess={handleAuthSuccess}
+              theme={presentationTheme}
+            />
+          } 
+        />
+
+        {/* Presentation Generator Workspace: Open to all without login */}
+        <Route 
+          path="/create" 
+          element={
+            <PresentationGenerator 
+              onThemeChange={handleThemeChange} 
+            />
+          } 
+        />
+        <Route 
+          path="/generator" 
           element={
             <PresentationGenerator 
               onThemeChange={handleThemeChange} 
@@ -133,17 +161,6 @@ export default function App() {
         <Route
           path="/share/:id"
           element={<ShareView />}
-        />
-
-        {/* Optional marketing landing page */}
-        <Route
-          path="/landing"
-          element={
-            <LandingPage
-              onAuthSuccess={handleAuthSuccess}
-              theme={presentationTheme}
-            />
-          }
         />
       </Routes>
     </Suspense>

@@ -127,7 +127,7 @@ export function AppSidebar({ onLogout }) {
   }
 
   const handleNewPresentation = () => {
-    navigate('/')
+    navigate('/create')
     window.dispatchEvent(new CustomEvent('reset-generator-state'))
   }
 
@@ -148,7 +148,7 @@ export function AppSidebar({ onLogout }) {
   }
 
   const handlePresetEngineClick = (presetType) => {
-    navigate('/')
+    navigate('/create')
     setTimeout(() => {
       window.dispatchEvent(new CustomEvent('select-preset-engine', { detail: presetType }))
     }, 50)
