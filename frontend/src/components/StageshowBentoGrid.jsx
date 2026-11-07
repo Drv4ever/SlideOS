@@ -40,8 +40,11 @@ export default function StageshowBentoGrid({ onExploreWorkspace }) {
       {/* =========================================================================
           BENTO CARD 1: Layout Morphing Lab (Spans 2 columns on large screens)
          ========================================================================= */}
-      <div className="lg:col-span-2 rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 sm:p-7 flex flex-col justify-between overflow-hidden relative group hover:border-orange-500/40 transition-all shadow-[0_20px_48px_-12px_rgba(0,0,0,0.35)]">
-        
+      <motion.div 
+        whileHover={{ y: -4 }}
+        transition={{ type: "spring", stiffness: 350, damping: 25 }}
+        className="lg:col-span-2 rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 sm:p-7 flex flex-col justify-between overflow-hidden relative group hover:border-orange-500/50 transition-colors shadow-[0_20px_48px_-12px_rgba(0,0,0,0.35)]"
+      >
         {/* Subtle background glow */}
         <div className="absolute -top-16 -right-16 w-60 h-60 rounded-full bg-orange-500/10 blur-3xl pointer-events-none group-hover:bg-orange-500/15 transition-all" />
 
@@ -183,14 +186,16 @@ export default function StageshowBentoGrid({ onExploreWorkspace }) {
 
           </AnimatePresence>
         </div>
-
-      </div>
+      </motion.div>
 
       {/* =========================================================================
           BENTO CARD 2: Native Vector PPTX & PDF Export Engine
          ========================================================================= */}
-      <div className="rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 flex flex-col justify-between overflow-hidden relative group hover:border-orange-500/40 transition-all shadow-[0_20px_48px_-12px_rgba(0,0,0,0.35)]">
-        
+      <motion.div 
+        whileHover={{ y: -4 }}
+        transition={{ type: "spring", stiffness: 350, damping: 25 }}
+        className="rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 flex flex-col justify-between overflow-hidden relative group hover:border-cyan-500/50 transition-colors shadow-[0_20px_48px_-12px_rgba(0,0,0,0.35)]"
+      >
         {/* Subtle background glow */}
         <div className="absolute -top-12 -right-12 w-44 h-44 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none group-hover:bg-cyan-500/15 transition-all" />
 
@@ -243,14 +248,16 @@ export default function StageshowBentoGrid({ onExploreWorkspace }) {
           <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
           <span>Zero watermarks · No proprietary lock-in</span>
         </div>
-
-      </div>
+      </motion.div>
 
       {/* =========================================================================
           BENTO CARD 3: Drag & Reorder Deck Sorter
          ========================================================================= */}
-      <div className="rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 flex flex-col justify-between overflow-hidden relative group hover:border-orange-500/40 transition-all shadow-[0_20px_48px_-12px_rgba(0,0,0,0.35)]">
-        
+      <motion.div 
+        whileHover={{ y: -4 }}
+        transition={{ type: "spring", stiffness: 350, damping: 25 }}
+        className="rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 flex flex-col justify-between overflow-hidden relative group hover:border-emerald-500/50 transition-colors shadow-[0_20px_48px_-12px_rgba(0,0,0,0.35)]"
+      >
         {/* Subtle background glow */}
         <div className="absolute -bottom-12 -left-12 w-44 h-44 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none group-hover:bg-emerald-500/15 transition-all" />
 
@@ -303,14 +310,16 @@ export default function StageshowBentoGrid({ onExploreWorkspace }) {
           </button>
           <span className="text-[10px] font-mono text-slate-400">Debounced Autosave</span>
         </div>
-
-      </div>
+      </motion.div>
 
       {/* =========================================================================
           BENTO CARD 4: Declarative Design Systems & Themes (Spans 2 columns on large)
          ========================================================================= */}
-      <div className="lg:col-span-2 rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 sm:p-7 flex flex-col justify-between overflow-hidden relative group hover:border-orange-500/40 transition-all shadow-[0_20px_48px_-12px_rgba(0,0,0,0.35)]">
-        
+      <motion.div 
+        whileHover={{ y: -4 }}
+        transition={{ type: "spring", stiffness: 350, damping: 25 }}
+        className="lg:col-span-2 rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 sm:p-7 flex flex-col justify-between overflow-hidden relative group hover:border-purple-500/50 transition-colors shadow-[0_20px_48px_-12px_rgba(0,0,0,0.35)]"
+      >
         {/* Subtle background glow */}
         <div className="absolute -bottom-16 -right-16 w-60 h-60 rounded-full bg-purple-500/10 blur-3xl pointer-events-none group-hover:bg-purple-500/15 transition-all" />
 
@@ -398,8 +407,7 @@ export default function StageshowBentoGrid({ onExploreWorkspace }) {
             </div>
           </div>
         </div>
-
-      </div>
+      </motion.div>
 
     </div>
   );

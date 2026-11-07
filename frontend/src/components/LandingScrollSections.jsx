@@ -7,21 +7,27 @@ import {
   LayoutTemplate,
   Check,
   Zap,
-  Layers,
   ArrowUpRight
 } from "lucide-react";
 import { themes } from "../utils/themes";
 import { DECK_TEMPLATES } from "../utils/deckTemplates";
 import StageshowBentoGrid from "./StageshowBentoGrid";
 
-// Scroll-reveal wrapper: fades and slides smoothly into view
+// High-craft 3D spring scroll-reveal wrapper
 function Reveal({ children, delay = 0, className }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 22 }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 32, scale: 0.97, rotateX: 6 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }}
       viewport={{ once: true, amount: 0.12 }}
-      transition={{ duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ 
+        type: "spring", 
+        stiffness: 260, 
+        damping: 24, 
+        delay,
+        mass: 0.8
+      }}
+      style={{ transformPerspective: 1000, transformOrigin: "center bottom" }}
       className={className}
     >
       {children}
@@ -109,7 +115,7 @@ export default function LandingScrollSections({ onGetStarted }) {
       </section>
 
       {/* =====================================================================
-          2. How It Works - Three Clean Steps
+          2. How It Works - Three Clean Steps with Interactive Hover Depth
          ===================================================================== */}
       <section className="w-full border-t border-border/70 bg-[#121418]/60">
         <div className="w-full max-w-6xl mx-auto px-6 py-20 md:py-28">
@@ -121,13 +127,17 @@ export default function LandingScrollSections({ onGetStarted }) {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {STEPS.map((s, i) => (
-              <Reveal key={s.n} delay={i * 0.1}>
-                <div className="relative h-full rounded-2xl border border-border/80 bg-zinc-950/70 p-6 flex flex-col justify-between hover:border-orange-500/30 transition-all shadow-xs group">
+              <Reveal key={s.n} delay={i * 0.12}>
+                <motion.div 
+                  whileHover={{ y: -5, scale: 1.015 }}
+                  transition={{ type: "spring", stiffness: 350, damping: 20 }}
+                  className="relative h-full rounded-2xl border border-border/80 bg-zinc-950/70 p-6 flex flex-col justify-between hover:border-orange-500/40 hover:shadow-[0_20px_48px_-12px_rgba(234,88,12,0.15)] transition-all shadow-xs group cursor-default"
+                >
                   <div className="flex items-center justify-between mb-4">
                     <span className="font-mono text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-orange-400 to-orange-600/40">
                       {s.n}
                     </span>
-                    <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center group-hover:scale-110 transition-transform">
                       <s.icon className="w-4 h-4" />
                     </div>
                   </div>
@@ -137,7 +147,7 @@ export default function LandingScrollSections({ onGetStarted }) {
                       {s.body}
                     </p>
                   </div>
-                </div>
+                </motion.div>
               </Reveal>
             ))}
           </div>
@@ -228,9 +238,11 @@ export default function LandingScrollSections({ onGetStarted }) {
               const tTheme = themes.find((t) => t.id === tpl.themeId);
               return (
                 <Reveal key={tpl.id} delay={(i % 3) * 0.08}>
-                  <div 
+                  <motion.div 
+                    whileHover={{ y: -5, scale: 1.015 }}
+                    transition={{ type: "spring", stiffness: 320, damping: 20 }}
                     onClick={onGetStarted}
-                    className="group h-full rounded-2xl border border-border/80 bg-zinc-950/70 hover:border-orange-500/40 hover:shadow-[0_20px_48px_-12px_rgba(234,88,12,0.15)] transition-all p-5 flex flex-col gap-3 cursor-pointer"
+                    className="group h-full rounded-2xl border border-border/80 bg-zinc-950/70 hover:border-orange-500/40 hover:shadow-[0_20px_48px_-12px_rgba(234,88,12,0.18)] transition-all p-5 flex flex-col gap-3 cursor-pointer"
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-lg border border-border text-slate-400 uppercase tracking-wider bg-white/5">
@@ -240,7 +252,7 @@ export default function LandingScrollSections({ onGetStarted }) {
                         {tpl.slides.length} slides
                       </span>
                     </div>
-                    <div className="aspect-video rounded-lg border border-white/10 overflow-hidden relative group-hover:scale-[1.01] transition-transform">
+                    <div className="aspect-video rounded-lg border border-white/10 overflow-hidden relative group-hover:scale-[1.02] transition-transform">
                       <div
                         className="absolute inset-0"
                         style={{
@@ -260,7 +272,7 @@ export default function LandingScrollSections({ onGetStarted }) {
                     <p className="text-xs text-slate-400 font-medium leading-relaxed line-clamp-2">
                       {tpl.description}
                     </p>
-                  </div>
+                  </motion.div>
                 </Reveal>
               );
             })}
@@ -269,11 +281,17 @@ export default function LandingScrollSections({ onGetStarted }) {
       </section>
 
       {/* =====================================================================
-          5. Final Call-to-Action
+          5. Final Call-to-Action with 3D Spring Reveal
          ===================================================================== */}
       <section className="w-full border-t border-border/70">
-        <Reveal className="w-full max-w-6xl mx-auto px-6 py-20 md:py-28">
-          <div className="relative rounded-3xl border border-orange-500/30 bg-gradient-to-br from-orange-500/10 via-[#16181d] to-cyan-500/10 overflow-hidden p-10 md:p-16 text-center shadow-[0_24px_80px_rgba(0,0,0,0.4)]">
+        <div className="w-full max-w-6xl mx-auto px-6 py-20 md:py-28">
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.94, y: 30 }}
+            whileInView={{ opacity: 1, scale: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ type: "spring", stiffness: 220, damping: 24 }}
+            className="relative rounded-3xl border border-orange-500/30 bg-gradient-to-br from-orange-500/10 via-[#16181d] to-cyan-500/10 overflow-hidden p-10 md:p-16 text-center shadow-[0_24px_80px_rgba(0,0,0,0.4)]"
+          >
             <div className="absolute -top-24 -left-24 w-72 h-72 bg-orange-500/15 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-24 -right-24 w-80 h-80 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -314,8 +332,8 @@ export default function LandingScrollSections({ onGetStarted }) {
                 </span>
               </div>
             </div>
-          </div>
-        </Reveal>
+          </motion.div>
+        </div>
       </section>
     </div>
   );

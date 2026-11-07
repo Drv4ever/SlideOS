@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
 import { 
-  Sparkles, 
   ArrowRight, 
   ShieldCheck, 
-  Star, 
+  Palette, 
   X, 
-  Zap, 
-  CheckCircle2 
+  Zap 
 } from 'lucide-react';
 import { AuthForm } from '../components/AuthForm';
 import StageshowHeroStage from '../components/StageshowHeroStage';
@@ -18,6 +16,22 @@ export default function LandingPage({ onAuthSuccess, theme }) {
   const navigate = useNavigate();
   const [promptText, setPromptText] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const heroRef = useRef(null);
+
+  // Global scroll tracking for top indicator
+  const { scrollYProgress } = useScroll();
+
+  // Scroll-driven 3D perspective transforms for the Hero Studio Stage
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"]
+  });
+
+  const heroRotateX = useTransform(heroScroll, [0, 1], [0, 14]);
+  const heroScale = useTransform(heroScroll, [0, 1], [1, 0.90]);
+  const heroTranslateY = useTransform(heroScroll, [0, 1], [0, 56]);
+  const heroOpacity = useTransform(heroScroll, [0, 0.75, 1], [1, 0.9, 0.35]);
+  const ambientOrbY = useTransform(heroScroll, [0, 1], [0, -140]);
 
   const SUGGESTED_TOPICS = [
     { label: "🚀 Series A Pitch", query: "Series A Pitch Deck: Enterprise AI Workflow Platform" },
@@ -39,6 +53,12 @@ export default function LandingPage({ onAuthSuccess, theme }) {
   return (
     <div className="min-h-screen bg-background flex flex-col justify-between font-sans relative overflow-hidden select-none font-jakarta">
       
+      {/* Top Sticky Scroll Progress Line */}
+      <motion.div 
+        style={{ scaleX: scrollYProgress, transformOrigin: '0%' }} 
+        className="fixed top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-orange-500 via-amber-400 to-cyan-400 z-[100] shadow-[0_0_12px_rgba(249,115,22,0.8)] pointer-events-none" 
+      />
+
       {/* Dynamic Font Styling Imports */}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap');
@@ -64,9 +84,15 @@ export default function LandingPage({ onAuthSuccess, theme }) {
         }}
       />
 
-      {/* Ambient glow mesh backdrops - subtle and dark restrained */}
-      <div className="absolute top-0 left-1/4 w-96 h-96 bg-orange-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="absolute top-1/3 right-1/4 w-[450px] h-[450px] bg-orange-500/5 rounded-full blur-3xl pointer-events-none -z-10" />
+      {/* Ambient glow mesh backdrops - reactive to scroll depth */}
+      <motion.div 
+        style={{ y: ambientOrbY }}
+        className="absolute top-0 left-1/4 w-96 h-96 bg-orange-500/10 rounded-full blur-3xl pointer-events-none -z-10" 
+      />
+      <motion.div 
+        style={{ y: ambientOrbY }}
+        className="absolute top-1/3 right-1/4 w-[450px] h-[450px] bg-orange-500/5 rounded-full blur-3xl pointer-events-none -z-10" 
+      />
 
       {/* 1. Header Navigation Bar */}
       <header className="sticky top-0 z-50 w-full bg-background/90 backdrop-blur-md border-b border-border">
@@ -113,7 +139,10 @@ export default function LandingPage({ onAuthSuccess, theme }) {
       </header>
 
       {/* 2. Hero Section: Left Copy & Input, Right Stageshow Faux UI Stage */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-6 pb-12 md:pb-20 pt-8 lg:pt-14 flex flex-col lg:flex-row items-center gap-12 lg:gap-14 relative z-10 justify-center">
+      <main 
+        ref={heroRef}
+        className="flex-1 w-full max-w-6xl mx-auto px-6 pb-12 md:pb-20 pt-8 lg:pt-14 flex flex-col lg:flex-row items-center gap-12 lg:gap-14 relative z-10 justify-center"
+      >
         
         {/* Left Side Hero Copy */}
         <div className="flex-1 flex flex-col text-left gap-5 lg:max-w-xl">
@@ -199,10 +228,20 @@ export default function LandingPage({ onAuthSuccess, theme }) {
 
         </div>
 
-        {/* Right Side: Stageshow Interactive Faux Product Stage */}
-        <div className="flex-1 w-full max-w-xl lg:max-w-none relative flex justify-center">
+        {/* Right Side: Stageshow Interactive Faux Product Stage with 3D Perspective Scroll Physics */}
+        <motion.div 
+          style={{
+            rotateX: heroRotateX,
+            scale: heroScale,
+            y: heroTranslateY,
+            opacity: heroOpacity,
+            transformPerspective: 1200,
+            transformOrigin: "center top"
+          }}
+          className="flex-1 w-full max-w-xl lg:max-w-none relative flex justify-center"
+        >
           <StageshowHeroStage onOpenWorkspace={() => navigate('/create')} />
-        </div>
+        </motion.div>
 
       </main>
 
