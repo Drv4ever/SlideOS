@@ -815,6 +815,17 @@ export function PresentationGenerator({ onThemeChange }) {
 
         </AnimatePresence>
       </div>
+
+      {/* Theme Live Preview Modal */}
+      <ThemePreviewDialog
+        isOpen={previewThemeModal.isOpen}
+        onClose={() => setPreviewThemeModal((p) => ({ ...p, isOpen: false }))}
+        initialThemeId={previewThemeModal.themeId}
+        onApplyTheme={(th) => {
+          handleThemeChange(th.id);
+        }}
+        showSlideScope={false}
+      />
     </div>
   );
 }
