@@ -82,6 +82,18 @@ SlideOS is a full-stack, AI-powered presentation engineering platform. Unlike st
 
 ---
 
+### 3.8. Landing Page Architecture: Stageshow Faux-Product Mechanics vs Generic "AI Slop" Templates
+- **Decision**: Architected the landing page around the **Stageshow Paradigm** — utilizing an authentic application frame (`StageshowHeroStage.jsx`), a live 16:9 interactive slide canvas with real metrics, interactive theme/layout switchers, and an interactive Bento Grid (`StageshowBentoGrid.jsx`) showcasing real engine capabilities (layout morphing, vector PPTX generation, drag-to-reorder sorting).
+- **Why**: Most AI products rely on generic "AI slop": excessive pastel/purple gradient blobs, fake stock sparkles, and abstract geometric shapes that communicate zero tangible utility. Stageshow principles emphasize high-craft product truth:
+  1. **Authentic Application Chrome**: Displays macOS window controls, breadcrumb deck titles, slide counts (`01 / 03`), and live autosave badges.
+  2. **Tangible Interactive Controls**: Visitors can click through slide thumbnails, switch themes live (`Cosmos`, `Sunset`, `Emerald`), and test layout morphing (`Stat Grid` <-> `Two-Column` <-> `Highlight`) directly on the landing page before typing a prompt.
+  3. **Strict Dark Theme Aesthetic**: Preserved the `#1a1a1a` / dark slate engineering foundation with a subtle radial-masked dot matrix grid rather than blinding white cards or blurry neon washes.
+- **Alternatives Evaluated**:
+  - *Standard Marketing Template / Stock Illustrations*: Generic illustrations that make the app look like an unverified prototype. Rejected.
+  - *Video Embeds / Heavy GIFs*: Increases page weight by megabytes, causes layout shifting, and lacks tactile interactive responsiveness. Rejected in favor of lightweight declarative React/Framer-Motion components.
+
+---
+
 # 4. System Architecture & Data Flow
 
 ```mermaid
