@@ -120,7 +120,7 @@ export default function LandingPage({ onAuthSuccess, theme }) {
           
           {/* Release Badge */}
           <div className="inline-flex items-center gap-2 bg-orange-500/15 border border-orange-500/30 text-orange-400 rounded-full py-1.5 px-3.5 w-fit shadow-2xs">
-            <Sparkles className="w-3.5 h-3.5" />
+            <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
             <span className="text-[10px] font-bold uppercase tracking-wider">Next-Gen Presentation Engine</span>
           </div>
 
@@ -188,7 +188,7 @@ export default function LandingPage({ onAuthSuccess, theme }) {
               <span>No Sign-Up Wall</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <Star className="w-4 h-4 text-amber-500 fill-current" />
+              <Palette className="w-4 h-4 text-orange-400" />
               <span>12 Curated Themes</span>
             </div>
             <div className="flex items-center gap-1.5 hidden sm:flex">

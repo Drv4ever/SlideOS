@@ -8,7 +8,6 @@ import {
   Layers, 
   Cpu, 
   CheckCircle2, 
-  Sparkles,
   Columns,
   LayoutGrid,
   ChevronRight,
@@ -402,7 +401,7 @@ export default function StageshowHeroStage({ onOpenWorkspace }) {
           <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
           Interactive stageshow preview — click slides or themes to test
         </span>
-        <span className="font-mono text-[10px] text-slate-400">Zero AI Slop Guaranteed</span>
+        <span className="font-mono text-[10px] text-slate-400">Declarative OpenXML Pipeline</span>
       </div>
 
     </div>

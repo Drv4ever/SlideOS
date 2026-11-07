@@ -9,7 +9,6 @@ import {
   GripVertical, 
   ArrowUpDown, 
   Palette, 
-  Sparkles,
   Layers,
   ArrowRight
 } from 'lucide-react';
@@ -49,7 +48,7 @@ export default function StageshowBentoGrid({ onExploreWorkspace }) {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 relative z-10">
           <div>
             <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-orange-400 bg-orange-500/15 border border-orange-500/30 px-2.5 py-1 rounded-full mb-2">
-              <Sparkles className="w-3 h-3" />
+              <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
               <span>Declarative Layout Engine</span>
             </div>
             <h3 className="text-xl font-extrabold text-slate-100 tracking-tight">

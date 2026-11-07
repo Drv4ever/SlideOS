@@ -3,7 +3,6 @@ import {
   Palette,
   Type,
   Play,
-  Sparkles,
   ArrowRight,
   LayoutTemplate,
   Check,
@@ -34,7 +33,7 @@ function SectionHeading({ kicker, title, sub }) {
   return (
     <Reveal className="flex flex-col items-center text-center gap-3 mb-10 md:mb-14">
       <span className="inline-flex items-center gap-2 bg-orange-500/15 border border-orange-500/30 text-orange-400 rounded-full py-1.5 px-4 text-[10px] font-bold uppercase tracking-wider shadow-2xs">
-        <Sparkles className="w-3 h-3" />
+        <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
         {kicker}
       </span>
       <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-100 leading-[1.12] max-w-2xl">
@@ -101,7 +100,7 @@ export default function LandingScrollSections({ onGetStarted }) {
         <SectionHeading
           kicker="Architecture & Craft"
           title="Engineered for high-stakes presentations"
-          sub="No generic card templates or AI hallucinations. Declarative layout geometry, genuine vector exports, and fluid manipulation."
+          sub="Declarative layout geometry, genuine vector OpenXML exports, and fluid manipulation. Engineered with precision."
         />
 
         <Reveal>
@@ -280,7 +279,7 @@ export default function LandingScrollSections({ onGetStarted }) {
 
             <div className="relative flex flex-col items-center gap-6">
               <div className="w-12 h-12 rounded-2xl bg-orange-500/20 border border-orange-500/30 text-orange-400 flex items-center justify-center shadow-xs">
-                <Sparkles className="w-6 h-6" />
+                <Zap className="w-6 h-6" />
               </div>
               <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-slate-100 leading-[1.12] max-w-2xl">
                 Your next deck is{' '}
