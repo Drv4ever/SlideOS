@@ -69,7 +69,7 @@ export default function ProductShowcaseSection() {
             <RevealItem key={item.title}>
               <div className="py-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 sm:gap-8">
                 <div className="flex items-baseline gap-4 min-w-0">
-                  <span className="text-xs font-mono text-orange-400 shrink-0">
+                  <span className="text-xs font-medium tabular-nums text-orange-400 shrink-0">
                     0{idx + 1}
                   </span>
                   <div>
@@ -81,7 +81,7 @@ export default function ProductShowcaseSection() {
                     </p>
                   </div>
                 </div>
-                <span className="text-[11px] font-mono text-neutral-500 shrink-0 sm:text-right pl-8 sm:pl-0">
+                <span className="text-[11px] font-medium text-neutral-500 shrink-0 sm:text-right pl-8 sm:pl-0">
                   {item.key}
                 </span>
               </div>

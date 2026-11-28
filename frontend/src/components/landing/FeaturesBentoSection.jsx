@@ -137,7 +137,7 @@ export default function FeaturesBentoSection() {
                 {EXPORT_FORMATS.map((fmt) => (
                   <div key={fmt.tag} className="py-3.5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <span className="text-[11px] font-mono font-semibold text-orange-400 w-10 shrink-0">
+                      <span className="text-[11px] font-semibold tracking-wide text-orange-400 w-10 shrink-0">
                         {fmt.tag}
                       </span>
                       <div className="min-w-0">

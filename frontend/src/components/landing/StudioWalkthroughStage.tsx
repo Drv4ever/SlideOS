@@ -335,7 +335,7 @@ export default function StudioWalkthroughStage({
                           className="slideos-compact-tab"
                           data-active={s.activeSlideIdx === 0 ? 'true' : 'false'}
                         >
-                          <span style={{ color: '#fb923c', fontFamily: 'monospace' }}>
+                          <span style={{ color: '#fb923c', fontVariantNumeric: 'tabular-nums' }}>
                             01
                           </span>
                           <span>Roadmap</span>
@@ -346,13 +346,13 @@ export default function StudioWalkthroughStage({
                           className="slideos-compact-tab"
                           data-active={s.activeSlideIdx === 1 ? 'true' : 'false'}
                         >
-                          <span style={{ color: '#fb923c', fontFamily: 'monospace' }}>
+                          <span style={{ color: '#fb923c', fontVariantNumeric: 'tabular-nums' }}>
                             02
                           </span>
                           <span>Benchmarks</span>
                         </div>
                         <div className="slideos-compact-tab">
-                          <span style={{ color: '#fb923c', fontFamily: 'monospace' }}>
+                          <span style={{ color: '#fb923c', fontVariantNumeric: 'tabular-nums' }}>
                             03
                           </span>
                           <span>Timeline</span>
@@ -612,10 +612,7 @@ export default function StudioWalkthroughStage({
       </Stage>
 
       {onOpenDemo && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1">
-          <p className="text-xs text-neutral-500">
-            Interactive walkthrough — prompt composer, generated deck, and live Copilot layout edit
-          </p>
+        <div className="mt-4 flex items-center justify-end px-1">
           <button
             type="button"
             onClick={onOpenDemo}

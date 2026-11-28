@@ -190,9 +190,8 @@ export default function FinalCtaAndFooter({ onOpenAuth }) {
             </div>
           </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-500">
+          <div className="pt-6 flex items-center justify-between text-xs text-neutral-500">
             <span>&copy; {new Date().getFullYear()} SlideOS.</span>
-            <span>16:9 Widescreen · OpenXML PPTX · Guest Mode Ready</span>
           </div>
         </div>
       </footer>

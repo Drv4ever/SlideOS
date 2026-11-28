@@ -179,23 +179,26 @@ export default function HeroSection() {
             </svg>
           </div>
 
-          {/* Classy Editorial Serif Headline */}
+          {/* Classy Editorial Serif Headline — Balanced 2-Line Split */}
           <motion.h1
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-            className="text-5xl sm:text-6xl md:text-[78px] font-normal tracking-[-0.025em] text-foreground leading-[0.98] max-w-3xl"
+            className="text-5xl sm:text-6xl md:text-[74px] font-normal tracking-[-0.025em] text-foreground leading-[1.03] max-w-4xl"
             style={{ fontFamily: "'Instrument Serif', Georgia, serif" }}
           >
-            Write the outline.{' '}
-            <em className="italic text-orange-500 font-normal">Present the deck.</em>
+            <span className="block">Write the outline.</span>
+            <em className="block italic text-orange-500 font-normal mt-1">
+              Present the deck.
+            </em>
           </motion.h1>
 
           <motion.p
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-6 text-[15px] sm:text-base text-neutral-400 max-w-xl leading-relaxed font-normal"
+            className="mt-6 text-[15px] sm:text-base text-neutral-400 max-w-xl leading-relaxed font-normal tracking-[-0.005em]"
+            style={{ fontFamily: "'Instrument Sans', 'Inter', sans-serif" }}
           >
             Describe a topic or paste rough notes. SlideOS structures your narrative, pairs it with
             curated typography, and exports editable PowerPoint or 16:9 PDF.

@@ -137,7 +137,7 @@ export default function TemplatesShowcaseSection() {
                       <span className="text-[11px] font-medium text-orange-400">
                         {tpl.category}
                       </span>
-                      <span className="text-[11px] font-mono text-neutral-500">
+                      <span className="text-[11px] font-medium tabular-nums text-neutral-500">
                         {tpl.slides.length} slides
                       </span>
                     </div>

@@ -105,7 +105,7 @@ export default function WorkflowAndCredibilitySection() {
               <RevealItem key={step.num}>
                 <div className="h-full border-t border-orange-500/70 pt-6 flex flex-col justify-between gap-5">
                   <div>
-                    <div className="font-mono text-xs text-orange-400 mb-3">
+                    <div className="text-xs font-medium tabular-nums text-orange-400 mb-3">
                       {step.num}
                     </div>
                     <h3 className="text-lg font-semibold text-foreground leading-snug">
