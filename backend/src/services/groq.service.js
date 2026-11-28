@@ -31,6 +31,56 @@ const LAYOUT_RULES = `Layout assignment rules:
 - For the FINAL slide, use "closing"
 - Only use "content-only" when no good visual keyword exists`;
 
+const MAX_PDF_PROMPT_CHARS = 48000;
+
+/**
+ * Format extracted/OCR'd PDF pages and analyzed visual figures into a compact
+ * grounded prompt payload for Groq deck synthesis.
+ */
+export function buildPdfPromptContext(pdfContext, userPrompt = "") {
+  const fileName = pdfContext?.fileName || "Attached PDF";
+  const pages = Array.isArray(pdfContext?.pages) ? pdfContext.pages : [];
+  const figures = Array.isArray(pdfContext?.figures)
+    ? pdfContext.figures.filter((f) => f && f.shouldInclude !== false)
+    : [];
+
+  let docBody = "";
+  if (pages.length > 0) {
+    const perPageBudget = Math.max(400, Math.floor(MAX_PDF_PROMPT_CHARS / pages.length));
+    docBody = pages
+      .map((p) => {
+        const cleanText = String(p.text || "").replace(/\s+\n/g, "\n").trim();
+        const clipped =
+          cleanText.length > perPageBudget
+            ? `${cleanText.slice(0, perPageBudget)}...`
+            : cleanText;
+        return `[Page ${p.pageNumber}${p.ocrUsed ? " (OCR)" : ""}]\n${clipped || "(No readable text on this page)"}`;
+      })
+      .join("\n\n");
+  } else if (pdfContext?.documentText) {
+    docBody = String(pdfContext.documentText).slice(0, MAX_PDF_PROMPT_CHARS);
+  }
+
+  const figureCatalog =
+    figures.length > 0
+      ? `\n\n[PDF VISUAL FIGURES]\n${figures
+          .map((f) => {
+            const stats =
+              Array.isArray(f.extractedData) && f.extractedData.length > 0
+                ? ` | Extracted Data: ${f.extractedData.join("; ")}`
+                : "";
+            return `- ${f.figureId} (Page ${f.pageNumber}, ${f.kind || "visual"}): ${f.caption || "Embedded image"}${stats}`;
+          })
+          .join("\n")}`
+      : "";
+
+  const directive = userPrompt?.trim()
+    ? `User Instructions: ${userPrompt.trim()}\n\n`
+    : "User Instructions: Transform this PDF document into a clear, well-structured presentation with accurate headings, key takeaways, and matching visuals.\n\n";
+
+  return `${directive}Source Document: "${fileName}"\n\n[DOCUMENT CONTENT]\n${docBody}${figureCatalog}`;
+}
+
 export async function generateWithGroq({
   audience,
   prompt,
@@ -40,6 +90,7 @@ export async function generateWithGroq({
   theme,
   tone = "neutral",
   mode = "generate",
+  pdfContext = null,
 }) {
   const apiKey = process.env.GROQ_API_KEY;
 
@@ -61,6 +112,7 @@ export async function generateWithGroq({
   }
 
   const themeBrief = buildThemeBrief(theme);
+  const hasPdf = Boolean(pdfContext && (pdfContext.pages?.length || pdfContext.documentText));
 
   const sharedRules = `Rules:
 - CRITICAL: The "slides" array MUST contain EXACTLY ${slides} slide objects. Not one more, not one less.
@@ -72,6 +124,19 @@ export async function generateWithGroq({
 - Scenario = ${scenario || "educational"}
 - ABSOLUTELY NO markdown
 - STRICTLY NO explanations, just the JSON object`;
+
+  const pdfSchemaNote = hasPdf
+    ? `
+- "sourceFigureId": Optional string ID (e.g. "FIG-1") from [PDF VISUAL FIGURES] when that PDF visual directly illustrates this slide, or null when stock photography is more appropriate. Prefer assigning PDF figures to "bullets-image", "title-slide", or "section-divider" slides so SlideOS can mimic them in the client theme; for "chart" figures with Extracted Data, turn key metrics into "stat-grid", "big-stat", or "comparison" slides.`
+    : "";
+
+  const pdfGroundingRules = hasPdf
+    ? `
+PDF Grounding Rules:
+- Base slide headings, facts, statistics, and narrative flow faithfully on [DOCUMENT CONTENT] and [PDF VISUAL FIGURES].
+- Synthesize clear section headings rather than dumping raw paragraphs; do not invent facts absent from the PDF.
+- Act as an autonomous visual director: assign "sourceFigureId" whenever a PDF visual should be mimicked for the slide, and set "sourceFigureId": null with a crisp "imageKeyword" whenever a stock photo fits better.`
+    : "";
 
   const isRemix = mode === "remix";
   const systemPrompt = isRemix
@@ -114,16 +179,22 @@ Return STRICT JSON ONLY in this format (IMPORTANT: "slides" must contain EXACTLY
       "heading": string,
       "content": string[],
       "imageKeyword": string,
-      "layout": string
+      "layout": string${hasPdf ? ',\n      "sourceFigureId": string | null' : ""}
     }
   ]
 }
 
-${FIELD_DEFINITIONS}
+${FIELD_DEFINITIONS}${pdfSchemaNote}
 
-${LAYOUT_RULES}
+${LAYOUT_RULES}${pdfGroundingRules}
 
 ${sharedRules}`;
+
+  const userMessage = isRemix
+    ? prompt
+    : hasPdf
+      ? buildPdfPromptContext(pdfContext, prompt)
+      : `Topic: ${prompt}`;
 
   try {
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -146,7 +217,7 @@ ${sharedRules}`;
         max_tokens: Math.min(8192, 1024 + Number(slides) * 256),
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: isRemix ? prompt : `Topic: ${prompt}` },
+          { role: "user", content: userMessage },
         ],
       }),
     });

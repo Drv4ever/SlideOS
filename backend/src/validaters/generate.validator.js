@@ -1,3 +1,18 @@
+const VALID_IMAGE_STRATEGIES = ["mimic", "original", "stock"];
+
+function hasPdfContent(pdfContext) {
+  if (!pdfContext || typeof pdfContext !== "object") return false;
+  if (typeof pdfContext.documentText === "string" && pdfContext.documentText.trim().length > 0) {
+    return true;
+  }
+  if (Array.isArray(pdfContext.pages)) {
+    return pdfContext.pages.some(
+      (p) => typeof p?.text === "string" && p.text.trim().length > 0
+    );
+  }
+  return false;
+}
+
 export const validateGenerateInput = (data) => {
    if (!data) {
      return "Request body is missing";
@@ -8,11 +23,17 @@ export const validateGenerateInput = (data) => {
      slides,
      textAmount,
      theme,
+     pdfContext,
+     imageStrategy,
    } = data;
  
-   // Prompt validation
-   if (!prompt || prompt.trim() === "") {
+   // Prompt validation (optional when valid PDF context is supplied)
+   if ((!prompt || prompt.trim() === "") && !hasPdfContent(pdfContext)) {
      return "Prompt is required";
+   }
+
+   if (imageStrategy !== undefined && !VALID_IMAGE_STRATEGIES.includes(imageStrategy)) {
+     return "Invalid image strategy";
    }
  
    // Slides validation

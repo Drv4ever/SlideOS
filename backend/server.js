@@ -8,12 +8,14 @@ import generateRoutes from "./src/routes/generate.route.js";
 import authRoutes from "./src/routes/auth.route.js";
 import presentationRoutes from "./src/routes/presentation.route.js";
 import agentRoutes from "./src/routes/agent.route.js";
+import pdfRoutes from "./src/routes/pdf.route.js";
 
 // Mount API routes
 app.use("/api/generate", generateRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/presentations", presentationRoutes);
 app.use("/api/agent", agentRoutes);
+app.use("/api/pdf", pdfRoutes);
 
 const PORT = process.env.PORT || 5000;
 

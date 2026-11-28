@@ -487,16 +487,23 @@ export default function PresentationView() {
   const handleGenerateImage = async () => {
     if (generatingImage) return;
     const roles = extractSlideRoles(activeSlide);
+    const savedMimicPrompt = activeSlide?.mimicPrompt || activeSlide?.image?.mimicPrompt;
     const imagePrompt =
+      savedMimicPrompt ||
       [
         roles.heading,
         ...(roles.bullets || []).slice(0, 2),
       ]
         .filter((t) => t && String(t).trim())
-        .join(" — ") || activeSlide?.imageKeyword || "Abstract presentation visual";
+        .join(" — ") ||
+      activeSlide?.imageKeyword ||
+      "Abstract presentation visual";
     setGeneratingImage(true);
     try {
-      const url = await generateSlideImage(imagePrompt);
+      const url = await generateSlideImage(
+        imagePrompt,
+        savedMimicPrompt ? { seed: Math.floor(Math.random() * 100000) } : undefined
+      );
       setSlides((prev) =>
         prev.map((s, i) => {
           if (i !== activeIndex) return s;

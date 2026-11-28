@@ -46,10 +46,17 @@ export const generatePresentation = async (req, res) => {
       presentation = fakeAIGenerate(data);
     }
 
-    const images = await fetchSlideImages(presentation.slides);
+    const images = data.pdfContext
+      ? await fetchSlideImages(presentation.slides, {
+          pdfFigures: data.pdfContext?.figures || [],
+          imageStrategy: data.imageStrategy || "mimic",
+          theme: data.theme,
+        })
+      : await fetchSlideImages(presentation.slides);
 
     presentation.slides = presentation.slides.map((slide, i) => ({
       ...slide,
+      ...(images[i]?.mimicPrompt ? { mimicPrompt: images[i].mimicPrompt } : {}),
       image: images[i],
     }));
 

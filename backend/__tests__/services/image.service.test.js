@@ -150,5 +150,55 @@ describe("fetchSlideImages", () => {
       expect(result[1]).toBeNull();
       expect(global.fetch).not.toHaveBeenCalled();
     });
+
+    test("should build Pollinations mimic URL when imageStrategy is mimic and sourceFigureId matches", async () => {
+      const slides = [
+        { heading: "Architecture", sourceFigureId: "FIG-1", imageKeyword: "cloud" },
+      ];
+      const pdfFigures = [
+        {
+          figureId: "FIG-1",
+          caption: "Cloud architecture diagram",
+          mimicPrompt: "Clean isometric cloud pipeline diagram",
+          dataUrl: "data:image/jpeg;base64,ORIG",
+        },
+      ];
+
+      const result = await fetchSlideImages(slides, {
+        pdfFigures,
+        imageStrategy: "mimic",
+        theme: "cornflower",
+      });
+
+      expect(result[0]).toMatchObject({
+        source: "ai-mimic",
+        sourceFigureId: "FIG-1",
+        mimicPrompt: "Clean isometric cloud pipeline diagram",
+      });
+      expect(result[0].url).toContain("https://image.pollinations.ai/prompt/");
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    test("should preserve original PDF figure dataUrl when imageStrategy is original", async () => {
+      const slides = [{ heading: "Chart", sourceFigureId: "FIG-2" }];
+      const pdfFigures = [
+        {
+          figureId: "FIG-2",
+          caption: "Revenue chart",
+          dataUrl: "data:image/jpeg;base64,ORIGDATA",
+        },
+      ];
+
+      const result = await fetchSlideImages(slides, {
+        pdfFigures,
+        imageStrategy: "original",
+      });
+
+      expect(result[0]).toMatchObject({
+        url: "data:image/jpeg;base64,ORIGDATA",
+        source: "pdf-original",
+        sourceFigureId: "FIG-2",
+      });
+    });
   });
 });

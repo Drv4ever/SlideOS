@@ -45,8 +45,55 @@ function topicLabelOf(prompt, maxWords = 5) {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-export function fakeAIGenerate({ audience ,prompt,scenario, slides, textAmount, theme , tone }) {
-    const topicLabel = topicLabelOf(prompt);
+function buildPdfFallbackSlides({ pdfContext, slides, pointsPerSlide, themeVisuals }) {
+    const pages = Array.isArray(pdfContext?.pages) ? pdfContext.pages : [];
+    const figures = Array.isArray(pdfContext?.figures)
+        ? pdfContext.figures.filter((f) => f && f.shouldInclude !== false)
+        : [];
+    const combinedText = pages.length
+        ? pages.map((p) => p.text || "").join("\n")
+        : String(pdfContext?.documentText || "");
+
+    const sentences = combinedText
+        .replace(/\s+/g, " ")
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 20);
+
+    return Array.from({ length: slides }, (_, i) => {
+        const page = pages[i % Math.max(1, pages.length)];
+        const pageLines = String(page?.text || "")
+            .split(/\n+/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+        const firstLine = pageLines[0] || "";
+        const heading =
+            firstLine.length > 6 && firstLine.length <= 70
+                ? firstLine
+                : `${(pdfContext?.fileName || "Document").replace(/\.pdf$/i, "")} — Section ${i + 1}`;
+
+        const startIdx = (i * pointsPerSlide) % Math.max(1, sentences.length);
+        const bullets = [];
+        for (let j = 0; j < pointsPerSlide; j++) {
+            const s = sentences[(startIdx + j) % Math.max(1, sentences.length)];
+            bullets.push(s || `Key takeaway ${j + 1} from ${pdfContext?.fileName || "attached PDF"}.`);
+        }
+
+        const matchedFigure = figures[i] || null;
+        return {
+            slideNumber: i + 1,
+            heading,
+            content: bullets,
+            imageKeyword: matchedFigure?.caption || themeVisuals[i % themeVisuals.length],
+            sourceFigureId: matchedFigure?.figureId || null,
+            layout: i === 0 ? "title-slide" : i === slides - 1 ? "closing" : LAYOUTS[i % LAYOUTS.length],
+        };
+    });
+}
+
+export function fakeAIGenerate({ audience, prompt, scenario, slides, textAmount, theme, tone, pdfContext }) {
+    const effectiveTitle = prompt?.trim() || (pdfContext?.fileName ? pdfContext.fileName.replace(/\.pdf$/i, "") : "Document Presentation");
+    const topicLabel = topicLabelOf(effectiveTitle);
     const slideTemplates = [
         `Introduction to ${topicLabel}`,
         `Historical Context and Evolution of ${topicLabel}`,
@@ -79,22 +126,25 @@ export function fakeAIGenerate({ audience ,prompt,scenario, slides, textAmount, 
     const themeVisuals = THEME_VISUALS[themeId] || IMAGE_KEYWORDS;
     const themeName = THEME_CATALOG[themeId]?.name || (typeof theme === "object" ? theme?.name : null) || themeId || "SlideOS";
 
-    const generatedSlides = Array.from({ length: slides }, (_, i) => {
-        const title = slideTemplates[i] || `${topicLabel} Analysis - Part ${i + 1}`;
-        return {
-            slideNumber: i + 1,
-            heading: title,
-            content: Array.from({ length: pointsPerSlide }, (_, j) => {
-                const phraseIndex = (i + j) % detailedPhrases.length;
-                return detailedPhrases[phraseIndex];
-            }),
-            imageKeyword: themeVisuals[i % themeVisuals.length],
-            layout: LAYOUTS[i % LAYOUTS.length],
-        };
-    });
+    const hasPdf = Boolean(pdfContext && (pdfContext.pages?.length || pdfContext.documentText));
+    const generatedSlides = hasPdf
+        ? buildPdfFallbackSlides({ pdfContext, slides, pointsPerSlide, themeVisuals })
+        : Array.from({ length: slides }, (_, i) => {
+            const title = slideTemplates[i] || `${topicLabel} Analysis - Part ${i + 1}`;
+            return {
+                slideNumber: i + 1,
+                heading: title,
+                content: Array.from({ length: pointsPerSlide }, (_, j) => {
+                    const phraseIndex = (i + j) % detailedPhrases.length;
+                    return detailedPhrases[phraseIndex];
+                }),
+                imageKeyword: themeVisuals[i % themeVisuals.length],
+                layout: LAYOUTS[i % LAYOUTS.length],
+            };
+        });
 
     return {
-        title: prompt,
+        title: effectiveTitle,
         theme: themeId || themeName,
         slides: generatedSlides,
         fallback: true,

@@ -209,3 +209,31 @@ flowchart TD
 **Q: "Why did you build custom tool-calling orchestration instead of using LangGraph or LangChain?"**
 > *Answer*:
 > *"LangGraph is an excellent tool for complex multi-agent simulations or long-running Python research graphs with cyclical human-in-the-loop state machines. However, for an interactive in-canvas productivity tool like SlideOS, LangGraph would have been significant architectural bloat. It would introduce 150+ transitive dependencies into our lightweight Node.js backend, increase memory footprint, and add 200–400ms of graph serialization latency on top of Groq's 300ms inference. By building a purpose-built ReAct/tool orchestrator with native Node.js `fetch` and strict SlideOS schema contracts, we achieved sub-second latency, zero cold-start delay, 100% deterministic fallback handling, and zero third-party vendor lock-in."*
+
+---
+
+# 6. PDF-to-Deck Ingestion, Hybrid OCR & Visual Mimicry Architecture
+
+### 6.1. Decision: Browser-Assisted PDF Parsing (`pdfjs-dist`) + Multimodal Vision OCR (`llama-4-scout`) vs Server-Side Native Binaries
+- **Decision**: Parse PDFs directly in the browser using `pdfjs-dist` and native HTML5 `<canvas>`, sending only compressed scanned page JPEGs and extracted figure crops to `POST /api/pdf/analyze` (powered by Groq's `meta-llama/llama-4-scout-17b-16e-instruct`), with `tesseract.js` WASM as an offline/zero-key fallback.
+- **Why**:
+  1. **Zero Native OS Dependencies**: Server-side PDF rendering and OCR typically require `poppler-utils`, `cairo`/`node-canvas`, or `tesseract-ocr` C++ binaries that break across Windows, Docker, and serverless hosts. Running `pdfjs-dist` in the browser leverages the user's native `<canvas>` with zero native server packages.
+  2. **Bandwidth & Speed**: Digital text pages are extracted locally in milliseconds (`getTextContent()`), so only pages with `<40` digital characters or embedded image XObjects are rendered and sent for Vision OCR / figure analysis.
+  3. **Superior Scanned OCR**: Multimodal Vision (`llama-4-scout`) reads multi-column layouts, headings, and tables significantly more accurately than raw OCR while analyzing embedded visuals in the same step.
+
+### 6.2. Decision: Autonomous Visual Mimicry & Stock Fallback (No Manual Mode Toggle)
+- **Decision**: For embedded PDF images (`FIG-1`..`FIG-N`), Groq Vision generates a structured `kind`, `caption`, `extractedData[]`, and a clean `mimicPrompt` (avoiding garbled diffusion text). Rather than burdening users with an image-mode toggle, the deck-generation LLM acts as an autonomous visual director per slide: setting `sourceFigureId` when a PDF visual should be recreated via Pollinations Flux (`1536x864`, harmonized with the client's chosen theme) or setting `sourceFigureId: null` with a specific `imageKeyword` whenever Unsplash stock photography is required. Chart `extractedData` feeds native SlideOS `stat-grid` / `big-stat` layouts.
+- **Flow**:
+```mermaid
+flowchart LR
+    PDF["Attached PDF"] --> Client["pdfProcessor.js (pdfjs-dist)"]
+    Client -->|"Digital Text"| Merge["Document Digest"]
+    Client -->|"Scanned Pages + Cropped Figures"| Vision["POST /api/pdf/analyze (Groq Vision)"]
+    Vision -.->|"Offline Fallback"| Tess["tesseract.js WASM"]
+    Vision --> Merge
+    Tess --> Merge
+    Merge --> Gen["POST /api/generate (groq.service.js)"]
+    Gen -->|"Autonomous Per-Slide Visual Choice"| ImgRes{"sourceFigureId set?"}
+    ImgRes -->|"Yes (Mimic PDF Visual)"| Flux["Pollinations Flux (16:9, Theme-Matched)"]
+    ImgRes -->|"No (Stock Required)"| Unsplash["Unsplash Stock Photo"]
+```

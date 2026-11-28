@@ -17,6 +17,8 @@ export function normalizePresentation(data, fallbackThemeId = "cornflower") {
         layout: slide.layout || LEGACY_LAYOUTS[i % LEGACY_LAYOUTS.length],
         heading: slide.heading,
         image: slide.image,
+        ...(slide.mimicPrompt ? { mimicPrompt: slide.mimicPrompt } : {}),
+        ...(slide.sourceFigureId ? { sourceFigureId: slide.sourceFigureId } : {}),
         elements: slide.elements,
       };
     }
@@ -29,6 +31,8 @@ export function normalizePresentation(data, fallbackThemeId = "cornflower") {
       content: content,
       imageKeyword: slide.imageKeyword,
       image: slide.image || null,
+      ...(slide.mimicPrompt ? { mimicPrompt: slide.mimicPrompt } : {}),
+      ...(slide.sourceFigureId ? { sourceFigureId: slide.sourceFigureId } : {}),
       elements: [{ type: "heading", content: slide.heading || "" }, { type: "bullet", content: "", items: content }],
     };
   });

@@ -16,6 +16,8 @@ import {
   ChevronLeft,
   LayoutTemplate,
   Eye,
+  FileText,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from './ui/button';
@@ -25,6 +27,8 @@ import { savePresentation } from '../services/presentationService';
 import { themes } from '../utils/themes';
 import { DECK_TEMPLATES, templateToDeck } from '../utils/deckTemplates';
 import { ThemePreviewDialog } from './ThemePreviewDialog';
+import { extractPdfPayload } from '../utils/pdfProcessor';
+import { analyzePdfAttachment } from '../services/pdfService';
 
 export function PresentationGenerator({ onThemeChange }) {
   const navigate = useNavigate();
@@ -37,6 +41,10 @@ export function PresentationGenerator({ onThemeChange }) {
   const [scenario, setScenario] = useState('auto');
   const [selectedTheme, setSelectedTheme] = useState('cornflower');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationStatus, setGenerationStatus] = useState('');
+  const [attachedPdf, setAttachedPdf] = useState(null);
+  const [isParsingPdf, setIsParsingPdf] = useState(false);
+  const [isDraggingPdf, setIsDraggingPdf] = useState(false);
   const [previewThemeModal, setPreviewThemeModal] = useState({ isOpen: false, themeId: 'cornflower' });
 
   
@@ -49,6 +57,7 @@ export function PresentationGenerator({ onThemeChange }) {
   const [themeSelectorView, setThemeSelectorView] = useState('stack'); // 'stack' or 'grid'
 
   const promptInputRef = useRef(null);
+  const fileInputRef = useRef(null);
   const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
   const currentTheme = themes.find(t => t.id === selectedTheme);
 
@@ -57,6 +66,19 @@ export function PresentationGenerator({ onThemeChange }) {
     if (promptInputRef.current) {
       promptInputRef.current.focus();
     }
+  }, []);
+
+  // Prevent browser default PDF navigation if a file is dropped slightly outside the command bar
+  useEffect(() => {
+    const preventWindowDrop = (e) => {
+      e.preventDefault();
+    };
+    window.addEventListener('dragover', preventWindowDrop);
+    window.addEventListener('drop', preventWindowDrop);
+    return () => {
+      window.removeEventListener('dragover', preventWindowDrop);
+      window.removeEventListener('drop', preventWindowDrop);
+    };
   }, []);
 
   // Carry over an idea typed on the landing page before login so first-time
@@ -112,6 +134,11 @@ export function PresentationGenerator({ onThemeChange }) {
       setAudience('auto');
       setScenario('auto');
       setSelectedTheme('cornflower');
+      setAttachedPdf(null);
+      setGenerationStatus('');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     };
     window.addEventListener('reset-generator-state', handleReset);
     return () => window.removeEventListener('reset-generator-state', handleReset);
@@ -171,14 +198,78 @@ export function PresentationGenerator({ onThemeChange }) {
     handleThemeChange(themes[nextIndex].id);
   };
 
+  const handlePdfSelect = async (file) => {
+    if (!file || isParsingPdf) return;
+    setIsParsingPdf(true);
+    try {
+      const extracted = await extractPdfPayload(file);
+      setAttachedPdf({
+        fileName: extracted.fileName,
+        totalPages: extracted.totalPages,
+        processedPages: extracted.processedPages,
+        truncated: extracted.truncated,
+        scannedCount: extracted.scannedPages.length,
+        figureCount: extracted.figures.length,
+        extracted,
+      });
+      toast.success(
+        `Attached "${extracted.fileName}" (${extracted.processedPages} pages${
+          extracted.figures.length ? `, ${extracted.figures.length} visual(s)` : ''
+        })`
+      );
+    } catch (err) {
+      console.error('PDF parse error:', err);
+      toast.error(err?.message || 'Failed to read PDF file.');
+    } finally {
+      setIsParsingPdf(false);
+    }
+  };
+
+  const clearAttachedPdf = () => {
+    setAttachedPdf(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   const handleGenerate = async () => {
-    if (!prompt.trim() || isGenerating) return;
+    if ((!prompt.trim() && !attachedPdf) || isGenerating || isParsingPdf) return;
 
     const token = localStorage.getItem("token");
 
     setIsGenerating(true);
 
     try {
+      let pdfContext = null;
+      if (attachedPdf?.extracted) {
+        setGenerationStatus(
+          attachedPdf.scannedCount > 0 || attachedPdf.figureCount > 0
+            ? 'Running OCR & analyzing PDF visuals...'
+            : 'Preparing PDF content...'
+        );
+        const analyzed = await analyzePdfAttachment(attachedPdf.extracted);
+        pdfContext = {
+          fileName: analyzed.fileName,
+          totalPages: analyzed.totalPages,
+          pages: analyzed.pages,
+          // Keep payload lean: the agent uses Vision mimicPrompts to recreate
+          // PDF visuals matching the client theme and falls back to stock photos.
+          figures: analyzed.figures.map((fig) => ({
+            figureId: fig.figureId,
+            pageNumber: fig.pageNumber,
+            kind: fig.kind,
+            caption: fig.caption,
+            extractedData: fig.extractedData,
+            mimicPrompt: fig.mimicPrompt,
+            shouldInclude: fig.shouldInclude,
+          })),
+        };
+      }
+
+      setGenerationStatus(
+        attachedPdf ? 'Synthesizing slides & mimicking visuals...' : 'Generating presentation...'
+      );
+
       const res = await fetch(`${API_BASE_URL}/generate`, {
         method: "POST",
         headers: {
@@ -193,6 +284,7 @@ export function PresentationGenerator({ onThemeChange }) {
           audience,
           scenario,
           theme: currentTheme || selectedTheme,
+          ...(pdfContext ? { pdfContext, imageStrategy: 'mimic' } : {}),
         }),
       });
       const data = await res.json();
@@ -210,12 +302,18 @@ export function PresentationGenerator({ onThemeChange }) {
         );
       }
 
+      const resolvedTitle =
+        prompt.trim().slice(0, 60) ||
+        data?.data?.title?.slice(0, 60) ||
+        attachedPdf?.fileName?.replace(/\.pdf$/i, '').slice(0, 60) ||
+        "Untitled Presentation";
+
       let savedPresentationId = null;
       try {
         const generatedPresentation = data.data;
         const saveResponse = await savePresentation({
-          title: prompt.trim().slice(0, 60) || "Untitled Presentation",
-          prompt,
+          title: resolvedTitle,
+          prompt: prompt.trim() || `PDF: ${attachedPdf?.fileName || 'Document'}`,
           content: generatedPresentation,
           theme: selectedTheme,
           slidesCount: Array.isArray(generatedPresentation?.slides)
@@ -234,7 +332,7 @@ export function PresentationGenerator({ onThemeChange }) {
         state: {
           presentation: data.data,
           presentationId: savedPresentationId,
-          title: prompt.trim().slice(0, 60) || "Untitled Presentation",
+          title: resolvedTitle,
           theme: currentTheme,
           themeId: selectedTheme,
           textAmount,
@@ -252,6 +350,7 @@ export function PresentationGenerator({ onThemeChange }) {
       toast.error(message);
     } finally {
       setIsGenerating(false);
+      setGenerationStatus('');
     }
   };
 
@@ -332,7 +431,73 @@ export function PresentationGenerator({ onThemeChange }) {
 
       {/* 2. Spotlight Command Bar */}
       <div className="w-full flex flex-col gap-2 relative z-20">
-        <div className="w-full bg-sidebar-accent border border-border/90 rounded-2xl shadow-[0_25px_50px_-12px_rgba(15,23,42,0.12),0_4px_16px_rgba(15,23,42,0.03)] p-2.5 flex flex-col gap-2 transition-all duration-150">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/pdf,.pdf"
+          aria-label="Attach PDF document"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) handlePdfSelect(file);
+          }}
+        />
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDraggingPdf(true);
+          }}
+          onDragLeave={() => setIsDraggingPdf(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setIsDraggingPdf(false);
+            const file = e.dataTransfer?.files?.[0];
+            if (file) handlePdfSelect(file);
+          }}
+          className={`w-full bg-sidebar-accent border rounded-2xl shadow-[0_25px_50px_-12px_rgba(15,23,42,0.12),0_4px_16px_rgba(15,23,42,0.03)] p-2.5 flex flex-col gap-2 transition-all duration-150 ${
+            isDraggingPdf ? 'border-orange-500 ring-2 ring-orange-500/30' : 'border-border/90'
+          }`}
+        >
+          {(isParsingPdf || attachedPdf) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-background/70 border border-border/80">
+              {isParsingPdf ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-500" />
+                  <span>Reading PDF pages & extracting visuals...</span>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-lg bg-orange-500/10 text-orange-500 flex items-center justify-center shrink-0">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-foreground truncate max-w-[220px]">
+                        {attachedPdf.fileName}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground font-medium">
+                        {attachedPdf.processedPages} page{attachedPdf.processedPages === 1 ? '' : 's'}
+                        {attachedPdf.truncated ? ` (of ${attachedPdf.totalPages})` : ''}
+                        {attachedPdf.scannedCount > 0 ? ` • ${attachedPdf.scannedCount} OCR` : ''}
+                        {attachedPdf.figureCount > 0 ? ` • ${attachedPdf.figureCount} visual${attachedPdf.figureCount === 1 ? '' : 's'}` : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={clearAttachedPdf}
+                    aria-label="Remove attached PDF"
+                    title="Remove PDF"
+                    className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           <textarea
             ref={promptInputRef}
             rows={2}
@@ -344,14 +509,33 @@ export function PresentationGenerator({ onThemeChange }) {
                 handleGenerate();
               }
             }}
-            placeholder={`Message SlideOS... (Style: ${currentTheme?.name})`}
+            placeholder={
+              attachedPdf
+                ? `Optional instructions for "${attachedPdf.fileName}" (e.g., focus on key metrics)...`
+                : `Message SlideOS or drop a PDF... (Style: ${currentTheme?.name})`
+            }
             aria-label="Presentation topic or outline"
             className="w-full bg-transparent border-0 text-foreground placeholder-muted-foreground px-2 py-1.5 resize-none text-base leading-relaxed focus-visible:ring-0 focus-visible:rounded-lg outline-none"
           />
 
             <div className="flex items-center justify-between border-t border-border pt-2.5 px-1.5">
             {/* Left Options Buttons */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isParsingPdf || isGenerating}
+                title="Attach PDF (supports OCR & visual mimicry)"
+                className={`p-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold ${
+                  attachedPdf
+                    ? 'text-orange-500 bg-orange-500/10 border-orange-500/30'
+                    : 'text-muted-foreground hover:text-foreground bg-sidebar-accent hover:bg-sidebar-accent/80 border-border/50'
+                }`}
+              >
+                <Paperclip className="w-3.5 h-3.5" />
+                <span>{attachedPdf ? 'PDF Attached' : 'Attach PDF'}</span>
+              </button>
+
               <button 
                 type="button"
                 onClick={() => setActiveMode(activeMode === 'theme' ? 'generate' : 'theme')}
@@ -400,9 +584,10 @@ export function PresentationGenerator({ onThemeChange }) {
               <button
                 type="button"
                 onClick={handleGenerate}
-                disabled={!prompt.trim() || isGenerating}
+                disabled={(!prompt.trim() && !attachedPdf) || isGenerating || isParsingPdf}
+                aria-label="Generate presentation"
                 className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
-                  prompt.trim() && !isGenerating
+                  (prompt.trim() || attachedPdf) && !isGenerating && !isParsingPdf
                     ? 'bg-orange-500 text-white border-t border-white/35 border-x border-white/15 border-b-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(234,88,12,0.3)] hover:bg-orange-600'
                     : 'bg-muted text-muted-foreground/50 cursor-not-allowed border-0'
                 }`}
@@ -417,9 +602,11 @@ export function PresentationGenerator({ onThemeChange }) {
           </div>
         </div>
 
-        {/* Disclaimer Note */}
+        {/* Disclaimer / Live Status Note */}
         <span className="text-[10px] md:text-xs text-muted-foreground text-center font-medium">
-          SlideOS is powered by AI. Double check generated layouts and key facts.
+          {isGenerating && generationStatus
+            ? generationStatus
+            : 'SlideOS is powered by AI. Attach a PDF for OCR + visual mimicry, or type any topic.'}
         </span>
       </div>
 

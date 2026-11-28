@@ -121,5 +121,31 @@ describe("validateGenerateInput", () => {
     test("should return error when data is empty object", () => {
       expect(validateGenerateInput({})).toBe("Prompt is required");
     });
+
+    test("should allow empty prompt when pdfContext has page text", () => {
+      const data = {
+        prompt: "",
+        slides: 5,
+        textAmount: "detailed",
+        theme: "cornflower",
+        imageStrategy: "mimic",
+        pdfContext: {
+          fileName: "report.pdf",
+          pages: [{ pageNumber: 1, text: "Quarterly earnings summary" }],
+        },
+      };
+      expect(validateGenerateInput(data)).toBeNull();
+    });
+
+    test("should reject invalid imageStrategy", () => {
+      const data = {
+        prompt: "Test",
+        slides: 5,
+        textAmount: "detailed",
+        theme: "cornflower",
+        imageStrategy: "unknown",
+      };
+      expect(validateGenerateInput(data)).toBe("Invalid image strategy");
+    });
   });
 });
