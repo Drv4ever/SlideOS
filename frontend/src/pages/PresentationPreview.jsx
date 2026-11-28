@@ -10,7 +10,7 @@ import {
   X,
   PlusCircle,
   Loader2,
-  Sparkles,
+  RefreshCw,
   Undo2,
   Redo2,
   ChevronUp,
@@ -116,7 +116,7 @@ const SlideCard = memo(function SlideCard({
             {remixing ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Sparkles className="w-4 h-4" />
+              <RefreshCw className="w-4 h-4" />
             )}
           </button>
           <button
@@ -589,7 +589,7 @@ export default function PresentationPreview() {
             {remixingDeck ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
-              <Sparkles className="w-4 h-4" />
+              <RefreshCw className="w-4 h-4" />
             )}
             <span>{remixingDeck ? "Redesigning..." : "Redesign deck"}</span>
           </Button>

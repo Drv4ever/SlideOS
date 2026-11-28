@@ -14,12 +14,11 @@ import { ScrollArea } from "../ui/scroll-area";
 import { Separator } from "../ui/separator";
 import {
   Stethoscope,
-  Sparkles,
   CheckCircle2,
   AlertTriangle,
   Briefcase,
   TrendingUp,
-  Wand2,
+  Loader2,
   RefreshCw,
 } from "lucide-react";
 import { auditDeckPresentation } from "../../services/agentService";
@@ -116,7 +115,7 @@ export default function PitchDoctorModal({
         <ScrollArea className="max-h-[75vh] p-6">
           {loading ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-400">
-              <Wand2 className="w-8 h-8 text-emerald-400 animate-spin" />
+              <Loader2 className="w-8 h-8 text-emerald-400 animate-spin" />
               <p className="text-sm font-medium">Auditing narrative flow & slide metrics...</p>
             </div>
           ) : auditData ? (
@@ -211,7 +210,7 @@ export default function PitchDoctorModal({
               {auditData.recommendedFixes && auditData.recommendedFixes.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-zinc-800">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-orange-400" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-orange-400" />
                     Recommended 1-Click Agent Fixes
                   </h4>
                   <div className="space-y-2.5">

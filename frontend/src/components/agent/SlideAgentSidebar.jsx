@@ -16,10 +16,9 @@ import {
   TooltipContent,
 } from "../ui/tooltip";
 import {
-  Sparkles,
   Bot,
   Send,
-  Wand2,
+  Loader2,
   CheckCircle2,
   Zap,
   Stethoscope,
@@ -159,7 +158,7 @@ export default function SlideAgentSidebar({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-orange-500 to-amber-400 flex items-center justify-center text-white shadow-md shadow-orange-500/20">
-                <Sparkles className="w-4 h-4" />
+                <Bot className="w-4 h-4" />
               </div>
               <div>
                 <SheetTitle className="text-sm font-semibold tracking-tight text-white flex items-center gap-2">
@@ -280,7 +279,7 @@ export default function SlideAgentSidebar({
 
           {loading && (
             <div className="flex items-center gap-2 text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 px-3 py-2 rounded-xl w-fit">
-              <Wand2 className="w-3.5 h-3.5 text-orange-400 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 text-orange-400 animate-spin" />
               <span>Copilot is inspecting canvas & planning edits...</span>
             </div>
           )}

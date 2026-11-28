@@ -103,6 +103,18 @@ SlideOS is a full-stack, AI-powered presentation engineering platform. Unlike st
 
 ---
 
+### 3.10. Research-Driven Landing Page Redesign (`components/landing/*`)
+- **Decision**: Redesigned `LandingPage.jsx` around modular editorial sections (`LandingNavbar`, `HeroSection`, `ProductShowcaseSection`, `FeaturesBentoSection`, `TemplatesShowcaseSection`, `WorkflowAndCredibilitySection`, `FinalCtaAndFooter`) featuring a single interactive product centerpiece in the Hero powered by `computeSlideLayout` + `SlideStage` (`LiveSlideCanvas.jsx`).
+- **Why** (synthesized from Pixlpin shipped-product research across Notion, Linear, Cursor, Height, Clay, and Spline):
+  1. **One Main Interface Centerpiece, Clean Editorial Lower Sections**: The Hero Studio Stage renders live 16:9 `SlideStage` slides alongside the synced Outline view so visitors experience the real SlideOS workspace once without repetitive screenshot clutter in downstream sections (`#product` hairline layout index, `#capabilities` 12-theme typography switcher, and `#templates` typographic starter cards).
+  2. **Cohesive Editorial Typography & Dark Studio Discipline**: Paired `Instrument Serif` display titles with its companion `Instrument Sans` UI/body family, preserved `#1a1a1a` (`--background`), `#212121` (`--card`), and `#f97316` orange primary accents, and removed AI sparkle/star badges, cursive display gimmicks, purple/cyan gradient washes, ambient blur orbs, and unverified placeholder metrics/quotes.
+  3. **Live Workspace Entry Points**: The Hero prompt composer (`slideos_pending_prompt`), "Edit in Studio" button, and clickable templates all route directly into `/create` or `/preview` with `savePresentation()` guest fallback.
+- **Alternatives Evaluated**:
+  - *Embedding slide mockups in every landing section*: Rejected as visually repetitive; consolidated into the single Hero Studio Stage.
+  - *Inventing placeholder customer logos or revenue stats*: Rejected in favor of verifiable product commitments (`Guest-First`, `12 + 7` themes/templates, `1:1` OpenXML parity) and a concise FAQ accordion.
+
+---
+
 # 4. System Architecture & Data Flow
 
 ```mermaid

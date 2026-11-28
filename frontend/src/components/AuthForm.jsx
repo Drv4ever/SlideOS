@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
-import { Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
+import { Cloud, CheckCircle2, ArrowRight } from "lucide-react";
 import { Button } from "./ui/button";
 import { claimGuestDecks } from "../services/presentationService";
 
@@ -66,7 +66,7 @@ export function AuthForm({ onAuthSuccess, onDismiss, theme, isModal = false }) {
         {/* Header */}
         <div className="text-center mb-6">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 text-orange-500 text-xs font-semibold mb-3">
-            <Sparkles className="w-3.5 h-3.5" />
+            <Cloud className="w-3.5 h-3.5" />
             <span>Optional Cloud Sync</span>
           </div>
           <h2 className="text-2xl font-extrabold text-foreground tracking-tight">

@@ -3,7 +3,6 @@ import {
   Palette,
   Sun,
   Moon,
-  Sparkles,
   Layers,
   Type,
   ChevronRight,

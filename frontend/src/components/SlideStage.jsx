@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { SLIDE_W, SLIDE_H } from "../utils/designedLayouts";
 import {
   TrendingUp,
@@ -11,11 +12,12 @@ import {
   ShieldCheck,
   Target,
   Map,
-  Sparkles,
+  Layers,
 } from "lucide-react";
 
 // Decor icons by name (the names pickIconForRoles emits). Kept local so the
 // shared renderer never depends on the layout engine's icon registry.
+// Fallback "Sparkles" key renders a clean geometric Layers emblem instead of a star.
 const ICON_REGISTRY = {
   TrendingUp,
   Users,
@@ -28,7 +30,7 @@ const ICON_REGISTRY = {
   ShieldCheck,
   Target,
   Map,
-  Sparkles,
+  Sparkles: Layers,
 };
 
 // Handwriting/cursive fonts that ship with Microsoft Office (Windows + Mac), so
@@ -387,7 +389,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
 
       {/* Two-column bullet lists */}
       {desc.columns?.map((col, ci) => (
-        <>
+        <Fragment key={`col-group-${ci}`}>
           {col.title && (
             <div
               className="absolute"
@@ -428,7 +430,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
             {item.text}
           </div>
           ))}
-        </>
+        </Fragment>
       ))}
 
       {/* Footer (matches PPTX master) */}

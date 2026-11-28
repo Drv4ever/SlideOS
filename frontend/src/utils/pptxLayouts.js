@@ -22,7 +22,7 @@ import {
   ShieldCheck,
   Target,
   Map,
-  Sparkles,
+  Layers,
 } from "lucide-react";
 import {
   computeSlideLayout,
@@ -46,7 +46,7 @@ const DECOR_ICONS = {
   ShieldCheck,
   Target,
   Map,
-  Sparkles,
+  Sparkles: Layers,
 };
 
 export const PPT_STYLE = "MODERN";

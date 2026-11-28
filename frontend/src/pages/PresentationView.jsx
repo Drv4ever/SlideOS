@@ -21,8 +21,7 @@ import {
   Type,
   Image as ImageIcon,
   Download,
-  Sparkles,
-  Wand2,
+  RefreshCw,
   Palette,
   Play,
   X,
@@ -1004,11 +1003,11 @@ export default function PresentationView() {
                     <span>Add Image</span>
                   </button>
                   <button onClick={handleRemixSlide} disabled={remixingSlide} className="flex items-center justify-center gap-1.5 py-2 border border-border rounded-xl bg-sidebar-accent hover:bg-sidebar-accent/80 text-xs font-bold text-sidebar-accent-foreground transition-all cursor-pointer disabled:opacity-50 disabled:cursor-wait">
-                    {remixingSlide ? <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" /> : <Sparkles className="w-3.5 h-3.5 text-muted-foreground" />}
+                    {remixingSlide ? <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" /> : <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />}
                     <span>Remix Slide</span>
                   </button>
                   <button onClick={handleGenerateImage} disabled={generatingImage} className="flex items-center justify-center gap-1.5 py-2 border border-border rounded-xl bg-sidebar-accent hover:bg-sidebar-accent/80 text-xs font-bold text-sidebar-accent-foreground transition-all cursor-pointer disabled:opacity-50 disabled:cursor-wait">
-                    {generatingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" /> : <Wand2 className="w-3.5 h-3.5 text-muted-foreground" />}
+                    {generatingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" /> : <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" />}
                     <span>AI Image</span>
                   </button>
                 </div>
@@ -1152,7 +1151,7 @@ export default function PresentationView() {
       <SidebarFooter>
         <div className="flex justify-between items-center text-[10px] font-bold text-muted-foreground uppercase tracking-wide group-data-[collapsible=icon]:hidden">
           <div className="flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-orange-500" />
+            <Layers className="w-3.5 h-3.5 text-orange-500" />
             <span>SlideOS Design</span>
           </div>
           <span>v2.1</span>
@@ -1286,7 +1285,7 @@ export default function PresentationView() {
                 className="flex items-center gap-1.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white transition-all font-bold px-3 py-1.5 rounded-xl text-xs cursor-pointer active:scale-95 shadow-xs"
                 title="Open SlideOS Copilot Agent"
               >
-                <Sparkles className="w-4 h-4 text-white" />
+                <Bot className="w-4 h-4 text-white" />
                 <span>Copilot</span>
               </button>
 
@@ -1298,7 +1297,7 @@ export default function PresentationView() {
                 {remixingDeck ? (
                   <Loader2 className="w-4 h-4 animate-spin text-orange-500" />
                 ) : (
-                  <Sparkles className="w-4 h-4 text-orange-500" />
+                  <RefreshCw className="w-4 h-4 text-orange-500" />
                 )}
                 <span>{remixingDeck ? "Redesigning..." : "Redesign"}</span>
               </button>

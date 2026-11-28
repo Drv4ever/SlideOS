@@ -12,7 +12,7 @@ import SlideStage from './SlideStage';
 import { computeSlideLayout } from '../utils/designedLayouts';
 import { themes, THEME_CATEGORIES, resolveTheme } from '../utils/themes';
 import {
-  Sparkles,
+  SlidersHorizontal,
   ChevronLeft,
   ChevronRight,
   Sun,
@@ -404,7 +404,7 @@ export function ThemePreviewDialog({
         {/* Footer Actions */}
         <div className="px-6 py-3.5 border-t border-border flex items-center justify-between shrink-0 bg-muted/20">
           <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-orange-500" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-orange-500" />
             <span>Theme recipe synchronizes with AI remix & PowerPoint export</span>
           </div>
 
