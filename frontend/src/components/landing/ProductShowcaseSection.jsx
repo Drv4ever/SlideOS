@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { RevealBlock, RevealGroup, RevealItem } from './ScrollReveal';
 
 const LAYOUT_ARCHETYPES = [
   {
@@ -34,7 +35,7 @@ export default function ProductShowcaseSection() {
     >
       <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
         {/* Left Editorial Summary */}
-        <div className="lg:col-span-5 flex flex-col gap-5">
+        <RevealBlock className="lg:col-span-5 flex flex-col gap-5">
           <h2
             className="text-4xl sm:text-5xl font-normal tracking-[-0.02em] text-foreground leading-[1.04]"
             style={{ fontFamily: "'Instrument Serif', Georgia, serif" }}
@@ -56,34 +57,37 @@ export default function ProductShowcaseSection() {
             <span>Open Outline Planner</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
-        </div>
+        </RevealBlock>
 
-        {/* Right Clean Hairline Spec List — No Screenshots */}
-        <div className="lg:col-span-7 divide-y divide-border border-y border-border">
+        {/* Right Clean Hairline Spec List — Revealed Row by Row */}
+        <RevealGroup
+          stagger={0.11}
+          delayChildren={0.1}
+          className="lg:col-span-7 divide-y divide-border border-y border-border"
+        >
           {LAYOUT_ARCHETYPES.map((item, idx) => (
-            <div
-              key={item.title}
-              className="py-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 sm:gap-8"
-            >
-              <div className="flex items-baseline gap-4 min-w-0">
-                <span className="text-xs font-mono text-orange-400 shrink-0">
-                  0{idx + 1}
-                </span>
-                <div>
-                  <h3 className="text-base font-semibold text-foreground">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-neutral-400 mt-1 leading-relaxed">
-                    {item.detail}
-                  </p>
+            <RevealItem key={item.title}>
+              <div className="py-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 sm:gap-8">
+                <div className="flex items-baseline gap-4 min-w-0">
+                  <span className="text-xs font-mono text-orange-400 shrink-0">
+                    0{idx + 1}
+                  </span>
+                  <div>
+                    <h3 className="text-base font-semibold text-foreground">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-neutral-400 mt-1 leading-relaxed">
+                      {item.detail}
+                    </p>
+                  </div>
                 </div>
+                <span className="text-[11px] font-mono text-neutral-500 shrink-0 sm:text-right pl-8 sm:pl-0">
+                  {item.key}
+                </span>
               </div>
-              <span className="text-[11px] font-mono text-neutral-500 shrink-0 sm:text-right pl-8 sm:pl-0">
-                {item.key}
-              </span>
-            </div>
+            </RevealItem>
           ))}
-        </div>
+        </RevealGroup>
       </div>
     </section>
   );

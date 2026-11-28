@@ -121,33 +121,46 @@ export default function HeroSection() {
           1. Initial Viewport: Heading + Generate Deck Only
          =================================================================== */}
       <div className="min-h-[calc(100svh-4rem)] max-w-4xl mx-auto px-5 sm:px-6 pt-8 pb-12 flex flex-col items-center justify-center text-center relative">
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full flex flex-col items-center"
-        >
+        <div className="w-full flex flex-col items-center">
           {/* Quiet Editorial Kicker */}
-          <p className="text-xs font-medium tracking-wide text-neutral-400 mb-5">
+          <motion.p
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
+            className="text-xs font-medium tracking-wide text-neutral-400 mb-5"
+          >
             Notes, outlines, and PDFs to finished decks — no sign-up required
-          </p>
+          </motion.p>
 
           {/* Classy Editorial Serif Headline */}
-          <h1
+          <motion.h1
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
             className="text-5xl sm:text-6xl md:text-[78px] font-normal tracking-[-0.025em] text-foreground leading-[0.98] max-w-3xl"
             style={{ fontFamily: "'Instrument Serif', Georgia, serif" }}
           >
             Write the outline.{' '}
             <em className="italic text-orange-500 font-normal">Present the deck.</em>
-          </h1>
+          </motion.h1>
 
-          <p className="mt-6 text-[15px] sm:text-base text-neutral-400 max-w-xl leading-relaxed font-normal">
+          <motion.p
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="mt-6 text-[15px] sm:text-base text-neutral-400 max-w-xl leading-relaxed font-normal"
+          >
             Describe a topic or paste rough notes. SlideOS structures your narrative, pairs it with
             curated typography, and exports editable PowerPoint or 16:9 PDF.
-          </p>
+          </motion.p>
 
           {/* Clean Prompt Composer */}
-          <div className="w-full max-w-xl mt-8 flex flex-col gap-3.5">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full max-w-xl mt-8 flex flex-col gap-3.5"
+          >
             <form
               onSubmit={handleSubmitPrompt}
               className="w-full bg-[#141414] border border-border rounded-xl p-1.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 focus-within:border-orange-500/80 transition-colors"
@@ -185,18 +198,21 @@ export default function HeroSection() {
                 </button>
               ))}
             </div>
-          </div>
-        </motion.div>
+          </motion.div>
+        </div>
 
         {/* Subtle Scroll Indicator */}
-        <button
+        <motion.button
           type="button"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.45, delay: 0.38 }}
           onClick={scrollToStudio}
           className="mt-14 sm:mt-16 inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-300 transition-colors cursor-pointer"
         >
           <span>Scroll to preview studio</span>
           <ChevronDown className="w-3.5 h-3.5 animate-bounce" />
-        </button>
+        </motion.button>
       </div>
 
       {/* ===================================================================

@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
+import { RevealBlock } from './ScrollReveal';
 
 export default function FinalCtaAndFooter({ onOpenAuth }) {
   const navigate = useNavigate();
@@ -16,35 +17,42 @@ export default function FinalCtaAndFooter({ onOpenAuth }) {
          =================================================================== */}
       <section className="border-t border-border bg-background py-20 sm:py-24 px-5 sm:px-6">
         <div className="max-w-4xl mx-auto text-center flex flex-col items-center">
-          <h2
-            className="text-4xl sm:text-5xl md:text-6xl font-normal tracking-[-0.025em] text-foreground leading-[1.02]"
-            style={{ fontFamily: "'Instrument Serif', Georgia, serif" }}
-          >
-            Your next deck,{' '}
-            <em className="italic text-orange-500 font-normal">structured in seconds.</em>
-          </h2>
-          <p className="mt-4 text-sm sm:text-base text-neutral-400 max-w-lg leading-relaxed">
-            Open the generator in Guest Mode with no sign-up required, or start from a template
-            and export directly to PowerPoint.
-          </p>
+          <RevealBlock>
+            <h2
+              className="text-4xl sm:text-5xl md:text-6xl font-normal tracking-[-0.025em] text-foreground leading-[1.02]"
+              style={{ fontFamily: "'Instrument Serif', Georgia, serif" }}
+            >
+              Your next deck,{' '}
+              <em className="italic text-orange-500 font-normal">structured in seconds.</em>
+            </h2>
+          </RevealBlock>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate('/create')}
-              className="inline-flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold px-6 py-3 rounded-lg transition-colors cursor-pointer"
-            >
-              <span>Start building free</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/my-presentations')}
-              className="inline-flex items-center justify-center gap-2 bg-card hover:bg-[#2a2a2a] border border-border text-neutral-200 text-sm font-medium px-5 py-3 rounded-lg transition-colors cursor-pointer"
-            >
-              <span>Open Library</span>
-            </button>
-          </div>
+          <RevealBlock delay={0.1}>
+            <p className="mt-4 text-sm sm:text-base text-neutral-400 max-w-lg leading-relaxed">
+              Open the generator in Guest Mode with no sign-up required, or start from a template
+              and export directly to PowerPoint.
+            </p>
+          </RevealBlock>
+
+          <RevealBlock delay={0.18}>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/create')}
+                className="inline-flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold px-6 py-3 rounded-lg transition-colors cursor-pointer"
+              >
+                <span>Start building free</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/my-presentations')}
+                className="inline-flex items-center justify-center gap-2 bg-card hover:bg-[#2a2a2a] border border-border text-neutral-200 text-sm font-medium px-5 py-3 rounded-lg transition-colors cursor-pointer"
+              >
+                <span>Open Library</span>
+              </button>
+            </div>
+          </RevealBlock>
         </div>
       </section>
 

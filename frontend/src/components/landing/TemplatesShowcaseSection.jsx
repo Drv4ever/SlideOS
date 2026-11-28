@@ -5,18 +5,25 @@ import { toast } from 'sonner';
 import { DECK_TEMPLATES, templateToDeck } from '../../utils/deckTemplates';
 import { themes } from '../../utils/themes';
 import { savePresentation } from '../../services/presentationService';
+import { RevealBlock, RevealGroup, RevealItem } from './ScrollReveal';
 
 const CATEGORIES = ['All', 'Pitch', 'Marketing', 'Education', 'Onboarding', 'Report'];
 
 export default function TemplatesShowcaseSection() {
   const navigate = useNavigate();
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [hasInteractedFilter, setHasInteractedFilter] = useState(false);
   const [loadingId, setLoadingId] = useState(null);
 
   const visibleTemplates = useMemo(() => {
     if (selectedCategory === 'All') return DECK_TEMPLATES.slice(0, 6);
     return DECK_TEMPLATES.filter((t) => t.category === selectedCategory);
   }, [selectedCategory]);
+
+  const handleSelectCategory = (cat) => {
+    setHasInteractedFilter(true);
+    setSelectedCategory(cat);
+  };
 
   const handleOpenTemplate = async (template) => {
     if (loadingId) return;
@@ -62,7 +69,7 @@ export default function TemplatesShowcaseSection() {
       className="border-t border-border bg-[#151515] py-20 sm:py-28 px-5 sm:px-6"
     >
       <div className="max-w-6xl mx-auto">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+        <RevealBlock className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div className="max-w-lg">
             <h2
               className="text-4xl sm:text-5xl font-normal tracking-[-0.02em] text-foreground leading-[1.04]"
@@ -89,7 +96,7 @@ export default function TemplatesShowcaseSection() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setSelectedCategory(cat)}
+                  onClick={() => handleSelectCategory(cat)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                     active
                       ? 'bg-orange-500 text-white border-orange-500'
@@ -101,10 +108,16 @@ export default function TemplatesShowcaseSection() {
               );
             })}
           </div>
-        </div>
+        </RevealBlock>
 
-        {/* Clean Typographic Template Cards — Zero Screenshot Thumbnails */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {/* Clean Typographic Template Cards — Staggered on Scroll */}
+        <RevealGroup
+          key={selectedCategory}
+          stagger={0.08}
+          delayChildren={0.05}
+          useImmediate={hasInteractedFilter}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+        >
           {visibleTemplates.map((tpl) => {
             const themeObj = themes.find((t) => t.id === tpl.themeId) || themes[0];
             const swatchColor =
@@ -112,49 +125,50 @@ export default function TemplatesShowcaseSection() {
             const isOpening = loadingId === tpl.id;
 
             return (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => handleOpenTemplate(tpl)}
-                disabled={Boolean(loadingId)}
-                className="group text-left rounded-2xl border border-border bg-card hover:border-orange-500/60 transition-colors p-6 flex flex-col justify-between gap-6 cursor-pointer disabled:opacity-70"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-4">
-                    <span className="text-[11px] font-medium text-orange-400">
-                      {tpl.category}
-                    </span>
-                    <span className="text-[11px] font-mono text-neutral-500">
-                      {tpl.slides.length} slides
-                    </span>
+              <RevealItem key={tpl.id}>
+                <button
+                  type="button"
+                  onClick={() => handleOpenTemplate(tpl)}
+                  disabled={Boolean(loadingId)}
+                  className="w-full h-full group text-left rounded-2xl border border-border bg-card hover:border-orange-500/60 transition-colors p-6 flex flex-col justify-between gap-6 cursor-pointer disabled:opacity-70"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                      <span className="text-[11px] font-medium text-orange-400">
+                        {tpl.category}
+                      </span>
+                      <span className="text-[11px] font-mono text-neutral-500">
+                        {tpl.slides.length} slides
+                      </span>
+                    </div>
+
+                    <h3 className="text-lg font-semibold text-foreground group-hover:text-orange-400 transition-colors">
+                      {tpl.name}
+                    </h3>
+                    <p className="text-sm text-neutral-400 mt-1.5 leading-relaxed">
+                      {tpl.description}
+                    </p>
                   </div>
 
-                  <h3 className="text-lg font-semibold text-foreground group-hover:text-orange-400 transition-colors">
-                    {tpl.name}
-                  </h3>
-                  <p className="text-sm text-neutral-400 mt-1.5 leading-relaxed">
-                    {tpl.description}
-                  </p>
-                </div>
-
-                <div className="pt-4 border-t border-border/80 flex items-center justify-between text-xs text-neutral-400">
-                  <span className="inline-flex items-center gap-2">
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: swatchColor }}
-                    />
-                    <span>{themeObj.name}</span>
-                  </span>
-                  {isOpening ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-orange-400 shrink-0" />
-                  ) : (
-                    <ArrowUpRight className="w-4 h-4 text-neutral-500 group-hover:text-orange-400 transition-colors shrink-0" />
-                  )}
-                </div>
-              </button>
+                  <div className="pt-4 border-t border-border/80 flex items-center justify-between text-xs text-neutral-400">
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: swatchColor }}
+                      />
+                      <span>{themeObj.name}</span>
+                    </span>
+                    {isOpening ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-orange-400 shrink-0" />
+                    ) : (
+                      <ArrowUpRight className="w-4 h-4 text-neutral-500 group-hover:text-orange-400 transition-colors shrink-0" />
+                    )}
+                  </div>
+                </button>
+              </RevealItem>
             );
           })}
-        </div>
+        </RevealGroup>
       </div>
     </section>
   );
