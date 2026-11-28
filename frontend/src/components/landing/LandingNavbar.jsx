@@ -4,7 +4,7 @@ import { Menu, X, ArrowRight, FolderOpen } from 'lucide-react';
 
 const NAV_LINKS = [
   { label: 'Product', href: '#product' },
-  { label: 'Templates', href: '#templates' },
+  { label: 'Capabilities', href: '#capabilities' },
   { label: 'Workflow', href: '#workflow' },
 ];
 

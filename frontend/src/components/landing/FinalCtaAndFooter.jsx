@@ -139,15 +139,6 @@ export default function FinalCtaAndFooter({ onOpenAuth }) {
                 <li>
                   <button
                     type="button"
-                    onClick={() => scrollToSection('templates')}
-                    className="text-xs font-normal text-neutral-400 hover:text-neutral-100 transition-colors cursor-pointer"
-                  >
-                    Instant Templates
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
                     onClick={() => scrollToSection('workflow')}
                     className="text-xs font-normal text-neutral-400 hover:text-neutral-100 transition-colors cursor-pointer"
                   >

@@ -6,7 +6,6 @@ import LandingNavbar from '../components/landing/LandingNavbar';
 import HeroSection from '../components/landing/HeroSection';
 import ProductShowcaseSection from '../components/landing/ProductShowcaseSection';
 import FeaturesBentoSection from '../components/landing/FeaturesBentoSection';
-import TemplatesShowcaseSection from '../components/landing/TemplatesShowcaseSection';
 import WorkflowAndCredibilitySection from '../components/landing/WorkflowAndCredibilitySection';
 import FinalCtaAndFooter from '../components/landing/FinalCtaAndFooter';
 
@@ -26,7 +25,6 @@ export default function LandingPage({ onAuthSuccess, theme }) {
         <HeroSection />
         <ProductShowcaseSection />
         <FeaturesBentoSection />
-        <TemplatesShowcaseSection />
         <WorkflowAndCredibilitySection />
       </main>
 
