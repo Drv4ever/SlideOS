@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import {
-  ArrowRight,
+  ArrowUpRight,
   Bot,
   Check,
   FileText,
@@ -616,10 +616,10 @@ export default function StudioWalkthroughStage({
           <button
             type="button"
             onClick={onOpenDemo}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-400 text-xs font-semibold transition-colors cursor-pointer"
+            className="group inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#19191b] hover:bg-[#222226] border border-white/10 hover:border-white/20 text-neutral-100 text-xs font-medium tracking-[-0.005em] shadow-[0_1px_2px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)] transition-all duration-150 cursor-pointer active:translate-y-px"
           >
             <span>Open Demo in Studio</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowUpRight className="w-3.5 h-3.5 text-neutral-400 group-hover:text-orange-400 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </button>
         </div>
       )}
