@@ -1,0 +1,427 @@
+/* Scoped styling & transitions for SlideOS's Stageshow interactive preview */
+
+.slideos-walkthrough .ss-window {
+  background: #141414;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.slideos-walkthrough .ss-window__bar {
+  background: #111113;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Studio layout panes */
+.slideos-stage-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #141414;
+  color: #e5e5e5;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.slideos-phase-layer {
+  position: absolute;
+  inset: 0;
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.slideos-phase-layer[data-active='false'] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px) scale(0.99);
+}
+
+.slideos-phase-layer[data-active='true'] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Composer screen */
+.slideos-composer-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(60% 55% at 50% 0%, rgba(249, 115, 22, 0.08), transparent 70%),
+    #141414;
+}
+
+.slideos-composer-card {
+  width: 100%;
+  max-width: 560px;
+  background: #19191b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.slideos-composer-card--compact {
+  padding: 16px;
+  gap: 12px;
+  border-radius: 12px;
+}
+
+.slideos-composer-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #a3a3a8;
+  letter-spacing: 0.02em;
+}
+
+.slideos-composer-title {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: 26px;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: #f5f5f5;
+}
+
+.slideos-composer-card--compact .slideos-composer-title {
+  font-size: 21px;
+}
+
+.slideos-composer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slideos-composer-row--compact {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.slideos-starter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.slideos-starter-pill {
+  font-size: 11px;
+  color: #8e8e94;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.slideos-starter-pill[data-selected='true'] {
+  color: #fb923c;
+  border-color: rgba(249, 115, 22, 0.35);
+  background: rgba(249, 115, 22, 0.1);
+}
+
+/* Studio workspace body */
+.slideos-studio-grid {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: #151517;
+}
+
+.slideos-rail {
+  width: 198px;
+  flex: none;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  background: #121214;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.slideos-rail-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6b6b72;
+  padding: 0 8px 4px;
+}
+
+.slideos-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #9ca3af;
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.slideos-rail-item[data-active='true'] {
+  background: #1e1e22;
+  border-color: rgba(249, 115, 22, 0.32);
+  color: #f4f4f5;
+}
+
+.slideos-rail-item[data-hover] {
+  background: rgba(255, 255, 255, 0.05);
+  color: #f4f4f5;
+}
+
+.slideos-rail-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: #6b6b72;
+}
+
+.slideos-rail-item[data-active='true'] .slideos-rail-num {
+  color: #fb923c;
+}
+
+/* Center canvas slot */
+.slideos-canvas-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 18px 20px;
+  gap: 12px;
+  background: #18181b;
+  transition: padding 260ms ease;
+}
+
+.slideos-slide-frame {
+  width: 100%;
+  max-width: 560px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 280ms ease;
+}
+
+.slideos-slide-frame[data-transformed='true'] {
+  border-color: rgba(249, 115, 22, 0.45);
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.2), 0 20px 44px rgba(0, 0, 0, 0.55);
+}
+
+.slideos-canvas-meta {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #8c8c94;
+}
+
+/* Right Copilot drawer */
+.slideos-copilot-drawer {
+  width: 0;
+  flex: none;
+  overflow: hidden;
+  border-left: 0 solid transparent;
+  background: #131316;
+  transition: width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms ease;
+}
+
+.slideos-copilot-drawer[data-open='true'] {
+  width: 266px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.slideos-copilot-inner {
+  width: 266px;
+  height: 100%;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.slideos-copilot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.slideos-copilot-identity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.slideos-copilot-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(249, 115, 22, 0.14);
+  border: 1px solid rgba(249, 115, 22, 0.3);
+  color: #fb923c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.slideos-copilot-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f4f4f5;
+}
+
+.slideos-copilot-sub {
+  font-size: 10px;
+  color: #7c7c85;
+}
+
+.slideos-thought-box {
+  background: #1a1a1f;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #b4b4bd;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.slideos-thought-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  color: #9ca3af;
+}
+
+.slideos-applied-card {
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  border-radius: 8px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.slideos-applied-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #4ade80;
+}
+
+.slideos-applied-desc {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: #a7f3d0;
+}
+
+.slideos-copilot-composer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Compact mobile layout inside Stage */
+.slideos-compact-studio {
+  width: 100%;
+  height: 100%;
+  background: #151517;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.slideos-compact-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slideos-compact-tab {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: #121214;
+  color: #8c8c94;
+  font-size: 10.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slideos-compact-tab[data-active='true'] {
+  background: #1e1e22;
+  border-color: rgba(249, 115, 22, 0.35);
+  color: #f4f4f5;
+}
+
+.slideos-compact-copilot {
+  background: #121215;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Ensure Field inside dark SlideOS chrome matches SlideOS neutral border & orange focus */
+.slideos-walkthrough .ss-field__box {
+  background: #121214;
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.slideos-walkthrough .ss-field[data-focused] .ss-field__box {
+  border-color: rgba(249, 115, 22, 0.75);
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.16);
+}
+
+/* Guard button Roll clip-path so trailing characters never shave subpixel edges */
+.slideos-walkthrough .ss-button__label {
+  overflow: visible;
+  padding-inline: 2px;
+}
+
+.slideos-walkthrough .ss-roll[data-variant='fade'] .ss-roll__mid {
+  clip-path: inset(-3px -4px);
+}
+
+/* Guard SlideStage text headings/paragraphs inside .ss-stage from reverting cqw scaling */
+.slideos-walkthrough .slideos-slide-canvas-guard {
+  line-height: normal;
+}

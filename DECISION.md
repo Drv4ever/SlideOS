@@ -113,6 +113,13 @@ SlideOS is a full-stack, AI-powered presentation engineering platform. Unlike st
   - *Embedding slide mockups in every landing section*: Rejected as visually repetitive; consolidated into the single Hero Studio Stage.
   - *Inventing placeholder customer logos or revenue stats*: Rejected in favor of verifiable product commitments (`Guest-First`, `12 + 7` themes/templates, `1:1` OpenXML parity) and a concise FAQ accordion.
 
+### 3.11. Choreographed Cursor Product Walkthrough (`StudioWalkthroughStage.tsx`)
+- **Decision**: Replaced the static Hero studio block inside `#studio-preview` with a choreographed interactive product demo powered by a vendored Stage runtime (`stageshow-kit` at `frontend/src/components/stageshow-kit`) and `StudioWalkthroughStage.tsx`, retaining the real `LiveSlideCanvas` (`SlideStage` + `computeSlideLayout`) engine underneath.
+- **Why**: Static product chrome forces visitors to click around before grasping how prompt input, slide generation, and the in-canvas AI Copilot work together. Choreographing an automated cursor loop — typing `"Q4 Product & Platform Roadmap"`, clicking `Generate`, inspecting the generated deck on `Terra Dark`, toggling `SlideOS Copilot`, and watching it restructure Slide 02 from `stat-grid` into a `modern` 2x2 card layout — conveys the full workflow in under 12 seconds without external video/GIF assets.
+- **Responsive & Motion Craft**:
+  - Configured `<Stage>` with a dedicated `compact` breakpoint (`below: 640`, `width: 360`, `height: 496`) so mobile `390px` viewports display a cropped single-column composer and slide + Copilot drawer without shrinking desktop typography.
+  - Preserved `<motion.div>` scroll-linked entrance (`useScroll`, `useSpring`, `useTransform`) around `#studio-preview`, with `poster` pinned to the settled Copilot-applied frame for zero-jump reduced-motion support.
+
 ---
 
 # 4. System Architecture & Data Flow
