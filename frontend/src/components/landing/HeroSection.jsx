@@ -122,15 +122,83 @@ export default function HeroSection() {
          =================================================================== */}
       <div className="min-h-[calc(100svh-4rem)] max-w-4xl mx-auto px-5 sm:px-6 pt-8 pb-12 flex flex-col items-center justify-center text-center relative">
         <div className="w-full flex flex-col items-center">
-          {/* Quiet Editorial Kicker */}
-          <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
-            className="text-xs font-medium tracking-wide text-neutral-400 mb-5"
-          >
-            Notes, outlines, and PDFs to finished decks — no sign-up required
-          </motion.p>
+          {/* Handwritten Cursive Kicker with Pen-Write & Drawn Arrow Animation */}
+          <div className="relative inline-flex flex-col items-center mb-4 max-w-full">
+            <div className="relative inline-block">
+              <motion.p
+                initial={{ clipPath: 'inset(0 100% 0 0)', opacity: 0.25 }}
+                animate={{ clipPath: 'inset(0 0% 0 0)', opacity: 1 }}
+                transition={{ duration: 1.05, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                className="text-lg sm:text-[22px] font-medium text-neutral-400 leading-snug tracking-wide px-1"
+                style={{ fontFamily: "'Caveat', cursive" }}
+              >
+                Notes, outlines, and PDFs to finished decks — no sign-up required
+              </motion.p>
+
+              {/* Moving Pen Nib Synced with Writing Sweep */}
+              <motion.span
+                aria-hidden="true"
+                initial={{ left: '0%', opacity: 0, y: -2 }}
+                animate={{
+                  left: ['0%', '100%'],
+                  opacity: [0, 1, 1, 0],
+                  y: [0, -3, 1, -2, 0],
+                }}
+                transition={{
+                  duration: 1.05,
+                  delay: 0.08,
+                  ease: [0.22, 1, 0.36, 1],
+                  times: [0, 0.1, 0.88, 1],
+                }}
+                className="hidden sm:block pointer-events-none absolute -top-2 -translate-x-1 text-orange-400"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 19l7-7 3 3-7 7-3-3z" />
+                  <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+                  <path d="M2 2l7.586 7.586" />
+                </svg>
+              </motion.span>
+            </div>
+
+            {/* Hand-Drawn Curved Arrow Pointing Down to Headline */}
+            <svg
+              aria-hidden="true"
+              width="34"
+              height="24"
+              viewBox="0 0 34 24"
+              fill="none"
+              className="text-neutral-500 mt-0.5"
+            >
+              <motion.path
+                d="M6 2 C12 8, 18 11, 20 20"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: 1, opacity: 0.85 }}
+                transition={{ duration: 0.45, delay: 0.95, ease: 'easeOut' }}
+              />
+              <motion.path
+                d="M15 16.5 L20.2 20.8 L24 15.5"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                initial={{ pathLength: 0, opacity: 0 }}
+                animate={{ pathLength: 1, opacity: 0.85 }}
+                transition={{ duration: 0.25, delay: 1.25, ease: 'easeOut' }}
+              />
+            </svg>
+          </div>
 
           {/* Classy Editorial Serif Headline */}
           <motion.h1
