@@ -173,9 +173,6 @@ export default function WorkflowAndCredibilitySection() {
               Practical{' '}
               <em className="italic text-orange-500 font-normal">questions.</em>
             </h2>
-            <p className="mt-3 text-sm text-neutral-400 leading-relaxed">
-              Local storage, PowerPoint editability, PDF formatting, and sharing.
-            </p>
           </RevealBlock>
 
           <RevealGroup
