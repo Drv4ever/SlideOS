@@ -50,22 +50,8 @@ export function Header({ themeColors, isAuthenticated, onLogout }) {
       <header className="sticky top-0 z-50 bg-background/90 backdrop-blur-lg border-b border-border transition-all duration-300">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-12">
-            {/* Left side: Brand + Engines + Library */}
+            {/* Left side: Navigation */}
             <div className="flex items-center gap-6">
-              <button
-                onClick={() => navigate('/')}
-                type="button"
-                className="text-base font-bold bg-gradient-to-r bg-clip-text text-transparent transition-all duration-500 cursor-pointer flex items-center gap-2"
-                style={{
-                  backgroundImage: `linear-gradient(to right, ${themeColors?.primary || '#f97316'}, ${themeColors?.accent || '#fb923c'})`,
-                }}
-              >
-                <div className="w-5 h-5 rounded-full bg-orange-500 flex items-center justify-center shadow-xs shrink-0">
-                  <div className="w-2.5 h-2.5 rounded-full bg-white" />
-                </div>
-                <span>SlideOS</span>
-              </button>
-
               <NavigationMenu className="hidden md:flex">
                 <NavigationMenuList>
                   <NavigationMenuItem>

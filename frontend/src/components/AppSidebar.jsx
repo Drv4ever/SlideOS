@@ -158,12 +158,17 @@ export function AppSidebar({ onLogout }) {
             className="flex items-center gap-2.5 cursor-pointer py-1.5 bg-transparent border-0 text-left w-full focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:rounded-lg"
             type="button"
           >
-            <div className="flex items-center gap-1.5">
-              <div className="w-5 h-5 rounded-full bg-orange-500 flex items-center justify-center shadow-xs shrink-0">
-                <div className="w-2.5 h-2.5 rounded-full bg-white" />
-              </div>
-              <div className="w-8 h-4 rounded-full bg-gradient-to-r from-orange-500 to-cyan-400 opacity-90 shadow-xs" />
-            </div>
+            <span className="w-7 h-7 rounded-lg bg-orange-500 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] shrink-0">
+              <svg
+                className="w-4 h-4 text-white"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect x="2" y="3" width="12" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
+                <path d="M5 6.5H11M5 9H8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            </span>
             <span className="font-semibold text-lg text-sidebar-foreground tracking-tight">
               SlideOS
             </span>
@@ -183,11 +188,19 @@ export function AppSidebar({ onLogout }) {
         <div className="hidden group-data-[collapsible=icon]:flex justify-center py-3">
           <button
             onClick={() => navigate('/')}
-            className="w-6 h-6 rounded-full bg-orange-500 flex items-center justify-center shadow-xs cursor-pointer bg-transparent border-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            className="w-7 h-7 rounded-lg bg-orange-500 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] cursor-pointer border-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
             type="button"
             aria-label="Home"
           >
-            <div className="w-3 h-3 rounded-full bg-white" />
+            <svg
+              className="w-4 h-4 text-white"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <rect x="2" y="3" width="12" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M5 6.5H11M5 9H8.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
           </button>
         </div>
 
