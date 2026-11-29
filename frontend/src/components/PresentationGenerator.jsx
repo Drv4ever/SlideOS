@@ -409,7 +409,7 @@ export function PresentationGenerator({ onThemeChange }) {
   };
 
   return (
-    <div className="relative w-full max-w-2xl mx-auto flex flex-col justify-center items-center min-h-[calc(100vh-8rem)] py-6 select-none gap-8">
+    <div className="relative flex-1 w-full max-w-2xl mx-auto flex flex-col justify-center items-center py-4 select-none gap-7">
       
       {/* Decorative Radial Background */}
       <div 
@@ -602,12 +602,12 @@ export function PresentationGenerator({ onThemeChange }) {
           </div>
         </div>
 
-        {/* Disclaimer / Live Status Note */}
-        <span className="text-[10px] md:text-xs text-muted-foreground text-center font-medium">
-          {isGenerating && generationStatus
-            ? generationStatus
-            : 'SlideOS is powered by AI. Attach a PDF for OCR + visual mimicry, or type any topic.'}
-        </span>
+        {/* Live Generation Status */}
+        {isGenerating && generationStatus && (
+          <span className="text-[10px] md:text-xs text-muted-foreground text-center font-medium">
+            {generationStatus}
+          </span>
+        )}
       </div>
 
       {/* 3. Collapsible Settings Drawer */}

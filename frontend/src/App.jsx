@@ -211,19 +211,19 @@ export default function App() {
           <div className="print:hidden">
             <AppSidebar onLogout={handleLogout} />
           </div>
-          <div className="flex flex-1 flex-col min-h-svh print:block">
-            <div className="print:hidden">
+          <div className="flex flex-1 flex-col h-svh overflow-hidden bg-background print:block print:h-auto print:overflow-visible">
+            <div className="print:hidden shrink-0">
               <Header
                 themeColors={presentationTheme}
                 isAuthenticated={isAuthenticated}
                 onLogout={handleLogout}
               />
             </div>
-            <div className="flex flex-1 flex-col p-4 print:p-0">
-              <div className="flex items-center gap-2 mb-2 print:hidden">
+            <div className="flex flex-1 flex-col min-h-0 print:p-0">
+              <div className="flex items-center gap-2 px-4 pt-3 pb-1 shrink-0 print:hidden">
                 <SidebarTrigger />
               </div>
-              <main className="flex-1 overflow-y-auto bg-card rounded-2xl border border-border shadow-md p-6 md:p-8 print:overflow-visible print:bg-transparent print:border-0 print:shadow-none print:rounded-none print:p-0">
+              <main className="flex-1 min-h-0 overflow-y-auto px-6 pb-6 md:px-10 md:pb-8 flex flex-col print:overflow-visible print:bg-transparent print:p-0">
                 {mainContent}
               </main>
             </div>
