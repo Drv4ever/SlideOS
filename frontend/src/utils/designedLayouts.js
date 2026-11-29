@@ -98,7 +98,32 @@ export function extractSlideRoles(slideData) {
     (bg.type === "image" && bg.value) || bgImageEl?.src || slideData.image?.url || null;
   const panelSrc = fgImages[0]?.src || slideData.image?.url || bgSrc || null;
 
-  return { heading, subtitle, bullets, fgImages, bgSrc, panelSrc, background: bg };
+  return {
+    heading,
+    subtitle,
+    bullets,
+    fgImages,
+    bgSrc,
+    panelSrc,
+    background: bg,
+    leftTitle: slideData.leftTitle || null,
+    rightTitle: slideData.rightTitle || null,
+  };
+}
+
+/**
+ * Parse inline `**bold**` spans into `{ text, bold }` runs for SlideStage & PPTX.
+ */
+export function parseRichRuns(text) {
+  const raw = String(text ?? "");
+  if (!raw.includes("**")) return [{ text: raw, bold: false }];
+  const parts = raw.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
+  if (parts.length === 0) return [{ text: raw, bold: false }];
+  return parts.map((part) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4
+      ? { text: part.slice(2, -2), bold: true }
+      : { text: part, bold: false }
+  );
 }
 
 function backgroundDesc(bg, theme) {
@@ -144,7 +169,7 @@ export function computeSlideLayout(slideData, theme, meta) {
     agenda: () => agenda(roles, theme, background),
     quote: () => quote(roles, theme, background),
     closing: () => closing(roles, theme, background),
-    modern: () => modern(roles, theme, background),
+    modern: () => modern(roles, theme, background, meta),
     "content-only": () => contentOnly(roles, theme, background),
   };
 
@@ -153,7 +178,7 @@ export function computeSlideLayout(slideData, theme, meta) {
     desc = wrap(roles, builder[layout](), layout, theme, meta);
   } else {
     desc = hasFgImage
-      ? wrap(roles, modern(roles, theme, background), "modern", theme, meta)
+      ? wrap(roles, modern(roles, theme, background, meta), "modern", theme, meta)
       : wrap(roles, contentOnly(roles, theme, background), "content-only", theme, meta);
   }
 
@@ -179,7 +204,8 @@ const AVG_GLYPH_EM = 0.5;
 // w inches wide. Explicit "\n" line breaks always start a new line.
 function estimateLines(text, wIn, sizePt) {
   const perLine = Math.max(1, Math.floor(wIn / ((sizePt / 72) * AVG_GLYPH_EM)));
-  return String(text)
+  const visible = String(text || "").replace(/\*\*([^*]+)\*\*/g, "$1");
+  return visible
     .split("\n")
     .reduce((acc, seg) => acc + Math.max(1, Math.ceil((seg.length || 1) / perLine)), 0);
 }
@@ -451,6 +477,9 @@ export function deleteSlideRoleBullet(slide, index) {
 
 function wrap(roles, layout, name, theme, meta) {
   const decor = buildDecor(roles, theme, meta, name);
+  if (decor?.divider && layout.image?.mode === "panel" && layout.image.x < 2 && layout.texts?.[0]?.x) {
+    decor.divider.x = layout.texts[0].x;
+  }
   return {
     layout: name,
     accentBar: theme.primary,
@@ -580,8 +609,24 @@ function buildDecor(roles, theme, meta, layoutName) {
   return decor;
 }
 
-function imageBlock(roles) {
+function imageBlock(roles, opts = {}) {
   if (!roles.panelSrc) return { image: null, overlay: null };
+  if (opts.framed) {
+    const onLeft = opts.side === "left";
+    return {
+      image: {
+        src: roles.panelSrc,
+        mode: "panel",
+        framed: true,
+        radius: opts.radius || "1rem",
+        x: onLeft ? MARGIN_LEFT : RIGHT_PANEL_X,
+        y: 0.48,
+        w: 3.25,
+        h: 4.55,
+      },
+      overlay: null,
+    };
+  }
   return {
     image: {
       src: roles.panelSrc,
@@ -764,13 +809,21 @@ function twoColumn(roles, theme, background) {
   const mid = Math.ceil(roles.bullets.length / 2);
   const colW = FULL_W / 2 - 0.15; // 4.25
   const gap = 0.3;
+  const hasTitles = Boolean(roles.leftTitle || roles.rightTitle);
+  const colY = hasTitles ? 1.9 : 1.5;
 
   return {
     background,
     texts: [headingText(roles.heading, 32, MARGIN_TOP, FULL_W, theme.text, theme.headingFont)],
     columns: [
-      columnDef(roles.bullets.slice(0, mid), MARGIN_LEFT, colW, theme),
-      columnDef(roles.bullets.slice(mid), MARGIN_LEFT + colW + gap, colW, theme),
+      columnDef(roles.bullets.slice(0, mid), MARGIN_LEFT, colW, theme, {
+        ...(roles.leftTitle ? { title: roles.leftTitle, titleColor: theme.accent, titleSize: 18 } : {}),
+        y: colY,
+      }),
+      columnDef(roles.bullets.slice(mid), MARGIN_LEFT + colW + gap, colW, theme, {
+        ...(roles.rightTitle ? { title: roles.rightTitle, titleColor: theme.accent, titleSize: 18 } : {}),
+        y: colY,
+      }),
     ],
     image: null,
     overlay: null,
@@ -1034,9 +1087,15 @@ function contentOnly(roles, theme, background) {
   };
 }
 
-function modern(roles, theme, background) {
-  const panel = imageBlock(roles);
+function modern(roles, theme, background, meta = {}) {
+  const imageOnLeft = (meta?.index || 0) % 2 === 1;
+  const panel = imageBlock(roles, {
+    framed: true,
+    side: imageOnLeft ? "left" : "right",
+    radius: theme.cardStyle?.radius || "1rem",
+  });
   const hasPanel = !!panel.image;
+  const contentX = hasPanel && imageOnLeft ? MARGIN_LEFT + 3.6 : MARGIN_LEFT;
   const areaW = hasPanel ? CONTENT_W : FULL_W;
 
   const intro = roles.bullets[0] || roles.subtitle || "";
@@ -1048,7 +1107,7 @@ function modern(roles, theme, background) {
     const title = parts[0] || item.slice(0, 30);
     const body = parts.slice(1).join("\n");
     const w = hasPanel ? 2.52 : 4.2;
-    const x = MARGIN_LEFT + (i % 2) * (w + 0.24);
+    const x = contentX + (i % 2) * (w + 0.24);
     const y = 2.45 + Math.floor(i / 2) * 1.62;
     return {
       x,
@@ -1069,12 +1128,12 @@ function modern(roles, theme, background) {
   return {
     background,
     texts: [
-      headingText(roles.heading, 30, MARGIN_TOP, areaW, theme.text, theme.headingFont),
+      { ...headingText(roles.heading, 30, MARGIN_TOP, areaW, theme.text, theme.headingFont), x: contentX },
       ...(intro
         ? [
             {
               text: intro,
-              x: MARGIN_LEFT,
+              x: contentX,
               y: 1.45,
               w: areaW,
               h: 0.85,

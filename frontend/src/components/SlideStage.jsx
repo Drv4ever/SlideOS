@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { SLIDE_W, SLIDE_H } from "../utils/designedLayouts";
+import { SLIDE_W, SLIDE_H, parseRichRuns } from "../utils/designedLayouts";
 import {
   TrendingUp,
   Users,
@@ -57,6 +57,20 @@ function fontFamily(name) {
   const quoted = /\s/.test(family) ? `'${family}'` : family;
   const generic = CURSIVE_FONTS.has(family) ? "cursive" : "sans-serif";
   return `${quoted}, ${generic}`;
+}
+
+function RichText({ text }) {
+  const runs = parseRichRuns(text);
+  if (runs.length === 1 && !runs[0].bold) return runs[0].text;
+  return runs.map((run, idx) =>
+    run.bold ? (
+      <strong key={idx} className="font-semibold">
+        {run.text}
+      </strong>
+    ) : (
+      <Fragment key={idx}>{run.text}</Fragment>
+    )
+  );
 }
 
 const toCss = (color, fallback = "transparent") => {
@@ -219,7 +233,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
         />
       )}
 
-      {/* Right image panel (cover) */}
+      {/* Right/left image panel */}
       {desc.image?.mode === "panel" && (
         <img
           src={desc.image.src}
@@ -230,6 +244,12 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
             top: `${pctY(desc.image.y)}%`,
             width: `${pctW(desc.image.w)}%`,
             height: `${pctH(desc.image.h)}%`,
+            ...(desc.image.framed
+              ? {
+                  borderRadius: desc.image.radius || "1rem",
+                  boxShadow: "0 14px 32px -6px rgba(0,0,0,0.14)",
+                }
+              : {}),
           }}
         />
       )}
@@ -323,7 +343,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
                 lineHeight: 1.2,
               }}
             >
-              {c.body}
+              <RichText text={c.body} />
             </div>
           )}
         </div>
@@ -383,7 +403,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
           }}
         >
           <span className="mr-2">•</span>
-          {b.text}
+          <RichText text={b.text} />
         </div>
       ))}
 
@@ -427,7 +447,7 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
             }}
           >
             <span className="mr-2">•</span>
-            {item.text}
+            <RichText text={item.text} />
           </div>
           ))}
         </Fragment>

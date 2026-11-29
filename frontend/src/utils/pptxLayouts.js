@@ -26,11 +26,18 @@ import {
 } from "lucide-react";
 import {
   computeSlideLayout,
+  parseRichRuns,
   SLIDE_W,
   SLIDE_H,
   normalizeHex,
   interpolateColor,
 } from "./designedLayouts";
+
+function toPptxText(text) {
+  const runs = parseRichRuns(text);
+  if (runs.length === 1 && !runs[0].bold) return runs[0].text;
+  return runs.map((r) => ({ text: r.text, options: { bold: r.bold } }));
+}
 
 // The decor icons the design engine emits (pickIconForRoles). Named imports keep
 // tree-shaking intact — a namespace import would pull in all ~1.5k icons.
@@ -405,7 +412,7 @@ export async function exportSlideWithElements(slide, slideData, themeColors, bod
       });
     }
     if (c.body) {
-      slide.addText(String(c.body), {
+      slide.addText(toPptxText(c.body), {
         x: titleX,
         y: c.y + 0.46,
         w: titleW,
@@ -421,7 +428,7 @@ export async function exportSlideWithElements(slide, slideData, themeColors, bod
 
   // 6) Bullet lists (content-only)
   for (const b of desc.bullets || []) {
-    slide.addText(String(b.text), {
+    slide.addText(toPptxText(b.text), {
       x: b.x,
       y: b.y,
       w: b.w,
@@ -453,7 +460,7 @@ export async function exportSlideWithElements(slide, slideData, themeColors, bod
     }
     let yCursor = col.y;
     for (const item of col.bullets || []) {
-      slide.addText(String(item.text), {
+      slide.addText(toPptxText(item.text), {
         x: col.x,
         y: yCursor,
         w: col.w,

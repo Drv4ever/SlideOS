@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computeSlideLayout,
+  parseRichRuns,
   SLIDE_W,
   SLIDE_H,
 } from "../../utils/designedLayouts.js";
@@ -226,5 +227,41 @@ it("list layouts keep the accent divider", () => {
       meta(0, 1)
     );
     expect(desc.decor.divider).toBeDefined();
+  });
+
+  it("parseRichRuns splits bold lead-ins and preserves plain text", () => {
+    expect(parseRichRuns("Plain bullet")).toEqual([{ text: "Plain bullet", bold: false }]);
+    expect(parseRichRuns("**Faster CI:** Cut build times by 40%")).toEqual([
+      { text: "Faster CI:", bold: true },
+      { text: " Cut build times by 40%", bold: false },
+    ]);
+  });
+
+  it("comparison and two-column preserve leftTitle and rightTitle", () => {
+    const comp = computeSlideLayout(
+      {
+        ...makeSlide("comparison", "Build vs Buy", ["Full control", "Higher upkeep", "Fast launch", "Monthly fee"]),
+        leftTitle: "In-House",
+        rightTitle: "Managed",
+      },
+      theme,
+      meta(0, 1)
+    );
+    expect(comp.columns[0].title).toBe("In-House");
+    expect(comp.columns[1].title).toBe("Managed");
+  });
+
+  it("modern alternates framed image panels between right and left by slide index", () => {
+    const slide = {
+      ...makeSlide("modern", "Architecture", ["Overview", "Fast\nLow latency", "Safe\nZero trust"]),
+      image: { url: "https://example.com/photo.jpg" },
+    };
+    const even = computeSlideLayout(slide, theme, meta(0, 2));
+    const odd = computeSlideLayout(slide, theme, meta(1, 2));
+    expect(even.image.framed).toBe(true);
+    expect(even.image.x).toBeGreaterThan(5);
+    expect(odd.image.framed).toBe(true);
+    expect(odd.image.x).toBeLessThan(2);
+    expect(odd.texts[0].x).toBeGreaterThan(odd.image.x + odd.image.w);
   });
 });
