@@ -54,4 +54,25 @@ describe("Agent Controller Integration", () => {
       expect(res.body.data.personas).toBeDefined();
     });
   });
+
+  describe("POST /api/agent/chat/stream", () => {
+    it("should stream SSE chunk and done events for a valid request", async () => {
+      const res = await request(app)
+        .post("/api/agent/chat/stream")
+        .send({
+          messages: [{ role: "user", content: "Switch this to a timeline layout" }],
+          deck: {
+            slides: [
+              { heading: "Phase Plan", layout: "content-only", content: ["Step 1", "Step 2"] },
+            ],
+          },
+          activeIndex: 0,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toContain("text/event-stream");
+      expect(res.text).toContain("event: chunk");
+      expect(res.text).toContain("event: done");
+    });
+  });
 });

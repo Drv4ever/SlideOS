@@ -213,6 +213,8 @@ export default function PresentationView() {
   const handleApplyAgentActions = useCallback((actions) => {
     if (!Array.isArray(actions) || actions.length === 0) return;
 
+    let didMutate = false;
+
     setSlides((prevSlides) => {
       let nextSlides = [...prevSlides];
 
@@ -228,6 +230,7 @@ export default function PresentationView() {
               layout: params.layout,
               layoutPattern: params.layout,
             };
+            didMutate = true;
           }
         } else if (type === "update_slide" && typeof params.slideIndex === "number") {
           const idx = params.slideIndex;
@@ -238,6 +241,7 @@ export default function PresentationView() {
               content: Array.isArray(params.content) ? params.content : nextSlides[idx].content,
               imageKeyword: params.imageKeyword || nextSlides[idx].imageKeyword,
             };
+            didMutate = true;
           }
         } else if (type === "insert_slide" && typeof params.index === "number") {
           const insertIdx = Math.max(0, Math.min(nextSlides.length, params.index));
@@ -249,16 +253,19 @@ export default function PresentationView() {
             imageKeyword: params.imageKeyword || "",
           };
           nextSlides.splice(insertIdx, 0, newSlide);
+          didMutate = true;
         } else if (type === "delete_slide" && typeof params.slideIndex === "number") {
           const delIdx = params.slideIndex;
           if (nextSlides.length > 1 && nextSlides[delIdx]) {
             nextSlides.splice(delIdx, 1);
+            didMutate = true;
           }
         } else if (type === "reorder_slide" && typeof params.fromIndex === "number" && typeof params.toIndex === "number") {
           const { fromIndex, toIndex } = params;
           if (nextSlides[fromIndex] && toIndex >= 0 && toIndex < nextSlides.length) {
             const [moved] = nextSlides.splice(fromIndex, 1);
             nextSlides.splice(toIndex, 0, moved);
+            didMutate = true;
           }
         } else if (type === "generate_speaker_notes" && typeof params.slideIndex === "number") {
           const idx = params.slideIndex;
@@ -267,13 +274,16 @@ export default function PresentationView() {
             nextNotes[idx] = params.notes;
             return nextNotes;
           });
+          didMutate = true;
         }
       });
 
       return nextSlides;
     });
 
-    toast.success("Copilot applied edits — Press Ctrl+Z to undo anytime");
+    if (didMutate) {
+      toast.success("Copilot applied edits — Press Ctrl+Z to undo anytime");
+    }
   }, [setSlides, setSlideNotes]);
 
   const activeSlide = slides[activeIndex];

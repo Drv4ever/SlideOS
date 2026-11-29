@@ -27,8 +27,69 @@ import {
   FileText,
   Settings2,
 } from "lucide-react";
-import { sendAgentMessage } from "../../services/agentService";
+import { sendAgentMessageStream } from "../../services/agentService";
 import { toast } from "sonner";
+
+function renderInlineFormatting(text) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={idx}
+          className="px-1 py-0.5 rounded bg-zinc-800 text-orange-300 font-mono text-[11px]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
+}
+
+function FormattedMessage({ content, streaming }) {
+  const lines = (content || "").split(/\r?\n/);
+
+  return (
+    <div className="space-y-1.5 leading-relaxed">
+      {lines.map((line, i) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={i} className="h-1" />;
+
+        if (/^[-*•]\s+/.test(trimmed)) {
+          return (
+            <div key={i} className="flex items-start gap-2 pl-1">
+              <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-orange-400 shrink-0" />
+              <span>{renderInlineFormatting(trimmed.replace(/^[-*•]\s+/, ""))}</span>
+            </div>
+          );
+        }
+
+        const numMatch = trimmed.match(/^(\d+\.)\s+(.*)$/);
+        if (numMatch) {
+          return (
+            <div key={i} className="flex items-start gap-1.5 pl-1">
+              <span className="text-orange-400 font-semibold shrink-0">{numMatch[1]}</span>
+              <span>{renderInlineFormatting(numMatch[2])}</span>
+            </div>
+          );
+        }
+
+        return <p key={i}>{renderInlineFormatting(trimmed)}</p>;
+      })}
+      {streaming && (
+        <span className="inline-block w-1.5 h-3.5 ml-0.5 align-middle bg-orange-400 animate-pulse rounded-sm" />
+      )}
+    </div>
+  );
+}
 
 export default function SlideAgentSidebar({
   open,
@@ -44,9 +105,8 @@ export default function SlideAgentSidebar({
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      thought: "Initialized SlideOS Copilot session.",
       content:
-        "Hi! I'm your **SlideOS Copilot**. I can see your presentation in real-time. Ask me to change layouts, sharpen your copy, format timelines, or audit your deck flow!",
+        "Hi! I'm your **SlideOS Copilot**. I can see your presentation in real-time. Ask me to change layouts, sharpen your copy, format timelines, or audit and refine your deck!",
       actions: [],
     },
   ]);
@@ -75,8 +135,10 @@ export default function SlideAgentSidebar({
     if (!overridePrompt) setInput("");
     setLoading(true);
 
+    let streamStarted = false;
+
     try {
-      const response = await sendAgentMessage({
+      const response = await sendAgentMessageStream({
         messages: newHistory.map((m) => ({ role: m.role, content: m.content })),
         deck: {
           title: presentationTitle,
@@ -84,34 +146,76 @@ export default function SlideAgentSidebar({
           theme,
         },
         activeIndex,
+        onChunk: (delta) => {
+          setMessages((prev) => {
+            if (!streamStarted) {
+              streamStarted = true;
+              return [
+                ...prev,
+                {
+                  role: "assistant",
+                  content: delta,
+                  actions: [],
+                  streaming: true,
+                },
+              ];
+            }
+            const next = [...prev];
+            const last = next[next.length - 1];
+            next[next.length - 1] = {
+              ...last,
+              content: (last.content || "") + delta,
+              streaming: true,
+            };
+            return next;
+          });
+        },
       });
 
-      const assistantMessage = {
-        role: "assistant",
-        thought: response.thought || "",
-        content: response.reply || "Done!",
-        actions: response.actions || [],
-      };
+      const finalReply = response?.reply || "Done!";
+      const finalActions = Array.isArray(response?.actions) ? response.actions : [];
 
-      setMessages((prev) => [...prev, assistantMessage]);
+      setMessages((prev) => {
+        if (!streamStarted) {
+          return [
+            ...prev,
+            {
+              role: "assistant",
+              content: finalReply,
+              actions: finalActions,
+              streaming: false,
+            },
+          ];
+        }
+        const next = [...prev];
+        next[next.length - 1] = {
+          ...next[next.length - 1],
+          content: finalReply,
+          actions: finalActions,
+          streaming: false,
+        };
+        return next;
+      });
 
-      // Optimistically dispatch actions to the canvas
-      if (Array.isArray(response.actions) && response.actions.length > 0) {
-        onApplyActions(response.actions);
+      if (finalActions.length > 0) {
+        onApplyActions(finalActions);
       }
     } catch (err) {
       toast.error(err.message || "Copilot encountered an error");
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: "Sorry, I ran into an error processing that request. Please try again.",
-          actions: [],
-        },
-      ]);
+      setMessages((prev) => {
+        const cleaned = streamStarted ? prev.slice(0, -1) : prev;
+        return [
+          ...cleaned,
+          {
+            role: "assistant",
+            content: "Sorry, I ran into an error processing that request. Please try again.",
+            actions: [],
+            streaming: false,
+          },
+        ];
+      });
     } finally {
       setLoading(false);
-      // Keep textarea focused so user can immediately type their next command
       setTimeout(() => textareaRef.current?.focus(), 50);
     }
   };
@@ -246,15 +350,11 @@ export default function SlideAgentSidebar({
                     : "bg-zinc-900 border border-zinc-800/80 text-zinc-200"
                 }`}
               >
-                {/* Thought Pill (if present) */}
-                {msg.thought && (
-                  <div className="mb-2 pb-2 border-b border-zinc-800/80 text-[10px] text-zinc-400 flex items-start gap-1">
-                    <span className="text-amber-400 font-semibold shrink-0">Thought:</span>
-                    <span className="italic">{msg.thought}</span>
-                  </div>
+                {msg.role === "user" ? (
+                  <div className="whitespace-pre-wrap">{msg.content}</div>
+                ) : (
+                  <FormattedMessage content={msg.content} streaming={msg.streaming} />
                 )}
-
-                <div className="whitespace-pre-wrap">{msg.content}</div>
 
                 {/* Actions summary pill */}
                 {msg.actions && msg.actions.length > 0 && (
@@ -277,10 +377,10 @@ export default function SlideAgentSidebar({
             </div>
           ))}
 
-          {loading && (
+          {loading && !messages[messages.length - 1]?.streaming && (
             <div className="flex items-center gap-2 text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 px-3 py-2 rounded-xl w-fit">
               <Loader2 className="w-3.5 h-3.5 text-orange-400 animate-spin" />
-              <span>Copilot is inspecting canvas & planning edits...</span>
+              <span>Copilot is working on your deck...</span>
             </div>
           )}
         </div>

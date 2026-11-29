@@ -2,6 +2,8 @@ import {
   buildDeckContext,
   parseAgentResponse,
   fallbackAgentHandler,
+  executeAgentTool,
+  runAgentChat,
 } from "../../src/services/agent/agent.service.js";
 
 describe("agent.service unit tests", () => {
@@ -96,6 +98,126 @@ describe("agent.service unit tests", () => {
       expect(res.actions).toHaveLength(1);
       expect(res.actions[0].type).toBe("generate_speaker_notes");
       expect(res.actions[0].params.notes).toBeDefined();
+    });
+  });
+
+  describe("executeAgentTool", () => {
+    it("should run audit_deck without emitting a frontend mutation", () => {
+      const workingDeck = {
+        title: "Pitch",
+        slides: [
+          { heading: "Intro", layout: "title-slide", content: ["Sub"] },
+          { heading: "Metrics", layout: "content-only", content: ["1", "2", "3", "4", "5", "6"] },
+        ],
+      };
+      const result = executeAgentTool({
+        action: { type: "audit_deck", params: {} },
+        workingDeck,
+      });
+      expect(result.mutation).toBeNull();
+      expect(result.observation).toContain("Audit Result -> Score:");
+    });
+
+    it("should ignore unsupported action types safely", () => {
+      const workingDeck = { slides: [{ heading: "A", layout: "content-only", content: [] }] };
+      const result = executeAgentTool({
+        action: { type: "change_theme_colors", params: { primary: "#000" } },
+        workingDeck,
+      });
+      expect(result.mutation).toBeNull();
+      expect(result.observation).toContain("Unsupported action");
+    });
+
+    it("should mutate workingDeck and return valid mutation for change_layout", () => {
+      const workingDeck = {
+        slides: [{ heading: "Roadmap", layout: "content-only", content: ["Q1", "Q2"] }],
+      };
+      const result = executeAgentTool({
+        action: { type: "change_layout", params: { slideIndex: 0, layout: "timeline" } },
+        workingDeck,
+      });
+      expect(workingDeck.slides[0].layout).toBe("timeline");
+      expect(result.mutation).toEqual({
+        type: "change_layout",
+        params: { slideIndex: 0, layout: "timeline" },
+      });
+    });
+  });
+
+  describe("runAgentChat multi-step ReAct loop", () => {
+    it("should execute analysis tools internally and continue until status is done", async () => {
+      const originalFetch = global.fetch;
+      let callCount = 0;
+
+      global.fetch = async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          return {
+            ok: true,
+            json: async () => ({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      status: "continue",
+                      thought: "Auditing deck first",
+                      reply: "Auditing...",
+                      actions: [{ type: "audit_deck", params: {} }],
+                    }),
+                  },
+                },
+              ],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    status: "done",
+                    thought: "Converted slide 2 to stat-grid based on audit",
+                    reply: "I audited your deck and upgraded Slide 2 to a **stat-grid** layout.",
+                    actions: [
+                      { type: "change_layout", params: { slideIndex: 1, layout: "stat-grid" } },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+        };
+      };
+
+      try {
+        const result = await runAgentChat({
+          messages: [{ role: "user", content: "Audit my deck and fix layout diversity" }],
+          deck: {
+            title: "Demo",
+            slides: [
+              { heading: "Intro", layout: "title-slide", content: ["Welcome"] },
+              { heading: "Traction", layout: "content-only", content: ["10x", "99%"] },
+            ],
+          },
+          activeIndex: 1,
+          customModelConfig: {
+            apiKey: "test-key",
+            baseUrl: "https://api.groq.com/openai/v1",
+            model: "openai/gpt-oss-120b",
+          },
+        });
+
+        expect(callCount).toBe(2);
+        expect(result.reply).toContain("stat-grid");
+        // Only the valid mutation should be returned, never audit_deck
+        expect(result.actions).toEqual([
+          { type: "change_layout", params: { slideIndex: 1, layout: "stat-grid" } },
+        ]);
+      } finally {
+        global.fetch = originalFetch;
+      }
     });
   });
 });

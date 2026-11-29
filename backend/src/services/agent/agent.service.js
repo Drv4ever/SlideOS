@@ -1,4 +1,10 @@
-import { AGENT_SYSTEM_PROMPT, SLIDEOS_LAYOUTS } from "./agentTools.js";
+import {
+  AGENT_SYSTEM_PROMPT,
+  SLIDEOS_LAYOUTS,
+  ALLOWED_ACTION_TYPES,
+  ANALYSIS_TOOL_TYPES,
+} from "./agentTools.js";
+import { auditDeckStructure } from "./audit.service.js";
 
 /**
  * Format the current presentation state into a compact context summary for the agent.
@@ -32,6 +38,7 @@ ${slidesSummary || "(No slides yet)"}`;
 export function parseAgentResponse(rawText) {
   if (!rawText || typeof rawText !== "string") {
     return {
+      status: "done",
       thought: "No output received",
       reply: "I couldn't process that request. Please try again.",
       actions: [],
@@ -41,14 +48,27 @@ export function parseAgentResponse(rawText) {
   // Strip code fences if present
   let clean = rawText.replace(/```json/gi, "").replace(/```/g, "").trim();
 
-  // Try parsing directly
-  try {
-    const parsed = JSON.parse(clean);
+  const normalizeParsed = (parsed) => {
+    const actions = Array.isArray(parsed.actions) ? parsed.actions : [];
+    const hasAnalysisTool = actions.some((a) => ANALYSIS_TOOL_TYPES.has(a?.type));
+    const status =
+      parsed.status === "continue" || parsed.status === "done"
+        ? parsed.status
+        : hasAnalysisTool
+          ? "continue"
+          : "done";
+
     return {
+      status,
       thought: parsed.thought || "Processed request",
       reply: parsed.reply || "Done!",
-      actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      actions,
     };
+  };
+
+  // Try parsing directly
+  try {
+    return normalizeParsed(JSON.parse(clean));
   } catch (err) {
     // Attempt to locate first { and last }
     const firstBrace = clean.indexOf("{");
@@ -58,9 +78,8 @@ export function parseAgentResponse(rawText) {
         const substr = clean.slice(firstBrace, lastBrace + 1);
         const parsed = JSON.parse(substr);
         return {
-          thought: parsed.thought || "Processed request",
+          ...normalizeParsed(parsed),
           reply: parsed.reply || clean.slice(0, 100),
-          actions: Array.isArray(parsed.actions) ? parsed.actions : [],
         };
       } catch (innerErr) {
         // Fall back to plain text reply with no actions
@@ -68,6 +87,7 @@ export function parseAgentResponse(rawText) {
     }
 
     return {
+      status: "done",
       thought: "Emitted non-JSON text",
       reply: clean,
       actions: [],
@@ -197,25 +217,148 @@ export function fallbackAgentHandler({ prompt, activeIndex = 0, slides = [] }) {
 }
 
 /**
- * Execute Agent Chat Turn
+ * Execute a single tool or mutation against the in-memory workingDeck
+ * and return an observation for the LLM's internal reasoning loop.
+ */
+export function executeAgentTool({ action, workingDeck }) {
+  if (!action || typeof action !== "object") {
+    return { observation: "Invalid action object ignored.", mutation: null };
+  }
+
+  const { type, params = {} } = action;
+  const slides = workingDeck.slides;
+
+  // 1. Read-only Analysis Tools (never sent to frontend as canvas mutations)
+  if (type === "audit_deck") {
+    const audit = auditDeckStructure(workingDeck);
+    return {
+      observation: `Audit Result -> Score: ${audit.score}/100 (Visual: ${audit.visualScore}%, Density: ${audit.densityScore}%, Pacing: ${audit.pacingScore}%). Findings: ${audit.feedback.join(" | ")}. Recommended fixes: ${audit.recommendedFixes.map((f) => f.description).join(" | ") || "None"}`,
+      mutation: null,
+    };
+  }
+
+  if (type === "inspect_slide") {
+    const idx = Number(params.slideIndex);
+    const slide = slides[idx];
+    if (!slide) {
+      return {
+        observation: `Slide index ${idx} does not exist (total slides: ${slides.length}).`,
+        mutation: null,
+      };
+    }
+    return {
+      observation: `Slide ${idx + 1} (index ${idx}) -> Layout: "${slide.layout || slide.layoutPattern || "content-only"}", Heading: "${slide.heading || ""}", Bullets: ${JSON.stringify(slide.content || [])}, SpeakerNotes: "${slide.speakerNotes || ""}"`,
+      mutation: null,
+    };
+  }
+
+  // 2. Whitelisted Canvas Mutation Tools
+  if (!ALLOWED_ACTION_TYPES.has(type)) {
+    return {
+      observation: `Unsupported action "${type}" ignored. Only use the allowed tools.`,
+      mutation: null,
+    };
+  }
+
+  if (type === "change_layout" && typeof params.slideIndex === "number") {
+    const slide = slides[params.slideIndex];
+    if (!slide) {
+      return { observation: `Slide index ${params.slideIndex} out of range.`, mutation: null };
+    }
+    if (!SLIDEOS_LAYOUTS.includes(params.layout)) {
+      return { observation: `Invalid layout "${params.layout}".`, mutation: null };
+    }
+    slide.layout = params.layout;
+    slide.layoutPattern = params.layout;
+    return {
+      observation: `Changed Slide ${params.slideIndex + 1} layout to "${params.layout}".`,
+      mutation: { type, params },
+    };
+  }
+
+  if (type === "update_slide" && typeof params.slideIndex === "number") {
+    const slide = slides[params.slideIndex];
+    if (!slide) {
+      return { observation: `Slide index ${params.slideIndex} out of range.`, mutation: null };
+    }
+    if (params.heading !== undefined) slide.heading = params.heading;
+    if (Array.isArray(params.content)) slide.content = params.content;
+    if (params.imageKeyword) slide.imageKeyword = params.imageKeyword;
+    return {
+      observation: `Updated Slide ${params.slideIndex + 1} (heading: "${slide.heading}", bullets: ${Array.isArray(slide.content) ? slide.content.length : 0}).`,
+      mutation: { type, params },
+    };
+  }
+
+  if (type === "insert_slide" && typeof params.index === "number") {
+    const insertIdx = Math.max(0, Math.min(slides.length, params.index));
+    const newSlide = {
+      heading: params.heading || "New Slide",
+      content: Array.isArray(params.content) ? params.content : ["Key point"],
+      layout: SLIDEOS_LAYOUTS.includes(params.layout) ? params.layout : "content-only",
+      imageKeyword: params.imageKeyword || "",
+    };
+    slides.splice(insertIdx, 0, newSlide);
+    return {
+      observation: `Inserted "${newSlide.heading}" (${newSlide.layout}) at index ${insertIdx}. Total slides: ${slides.length}.`,
+      mutation: { type, params: { ...params, index: insertIdx, layout: newSlide.layout } },
+    };
+  }
+
+  if (type === "delete_slide" && typeof params.slideIndex === "number") {
+    if (slides.length <= 1 || !slides[params.slideIndex]) {
+      return { observation: `Cannot delete slide at index ${params.slideIndex}.`, mutation: null };
+    }
+    const [removed] = slides.splice(params.slideIndex, 1);
+    return {
+      observation: `Deleted Slide ${params.slideIndex + 1} ("${removed.heading || "Untitled"}"). Total slides: ${slides.length}.`,
+      mutation: { type, params },
+    };
+  }
+
+  if (type === "reorder_slide" && typeof params.fromIndex === "number" && typeof params.toIndex === "number") {
+    const { fromIndex, toIndex } = params;
+    if (!slides[fromIndex] || toIndex < 0 || toIndex >= slides.length) {
+      return { observation: `Invalid reorder indices (${fromIndex} -> ${toIndex}).`, mutation: null };
+    }
+    const [moved] = slides.splice(fromIndex, 1);
+    slides.splice(toIndex, 0, moved);
+    return {
+      observation: `Moved "${moved.heading || "Slide"}" from index ${fromIndex} to ${toIndex}.`,
+      mutation: { type, params },
+    };
+  }
+
+  if (type === "generate_speaker_notes" && typeof params.slideIndex === "number") {
+    const slide = slides[params.slideIndex];
+    if (!slide) {
+      return { observation: `Slide index ${params.slideIndex} out of range.`, mutation: null };
+    }
+    slide.speakerNotes = params.notes || "";
+    return {
+      observation: `Added speaker notes to Slide ${params.slideIndex + 1}.`,
+      mutation: { type, params },
+    };
+  }
+
+  return { observation: `Invalid parameters for "${type}".`, mutation: null };
+}
+
+/**
+ * Execute Agent Chat Turn with an internal multi-step ReAct loop.
+ * The loop runs completely on the backend; only the final reply and
+ * accumulated valid mutations are returned to the client.
  */
 export async function runAgentChat({
   messages = [],
   deck = {},
   activeIndex = 0,
   customModelConfig = null,
+  maxSteps = 5,
 }) {
   const apiKey = customModelConfig?.apiKey || process.env.GROQ_API_KEY;
   const baseUrl = customModelConfig?.baseUrl || "https://api.groq.com/openai/v1";
   const model = customModelConfig?.model || "openai/gpt-oss-120b";
-
-  // Build deck context injection
-  const deckContext = buildDeckContext({
-    slides: deck.slides || [],
-    activeIndex,
-    theme: deck.theme,
-    title: deck.title,
-  });
 
   const lastUserMsg = messages[messages.length - 1]?.content || "";
 
@@ -229,46 +372,123 @@ export async function runAgentChat({
     });
   }
 
-  const systemMessage = {
-    role: "system",
-    content: `${AGENT_SYSTEM_PROMPT}\n\n${deckContext}`,
+  // Deep-clone deck state so internal multi-step tool calls can mutate & re-analyze safely
+  const workingDeck = {
+    title: deck.title || "",
+    theme: deck.theme || {},
+    slides: Array.isArray(deck.slides) ? JSON.parse(JSON.stringify(deck.slides)) : [],
   };
 
-  const payloadMessages = [
-    systemMessage,
-    ...messages.slice(-8), // Keep recent conversation context bounded
-  ];
+  const accumulatedActions = [];
+  const conversationHistory = messages.slice(-8);
+  let lastThought = "Processed request.";
+  let finalReply = "Done!";
 
   try {
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.3, // Low temperature for deterministic layout/tool assignment
-        response_format: { type: "json_object" },
-        messages: payloadMessages,
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      console.warn(`Agent API error (${res.status}): ${errText}. Falling back.`);
-      return fallbackAgentHandler({
-        prompt: lastUserMsg,
-        activeIndex,
-        slides: deck.slides || [],
+    for (let step = 0; step < maxSteps; step++) {
+      const deckContext = buildDeckContext({
+        slides: workingDeck.slides,
+        activeIndex: Math.min(activeIndex, Math.max(0, workingDeck.slides.length - 1)),
+        theme: workingDeck.theme,
+        title: workingDeck.title,
       });
+
+      const systemMessage = {
+        role: "system",
+        content: `${AGENT_SYSTEM_PROMPT}\n\n${deckContext}`,
+      };
+
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.3,
+          response_format: { type: "json_object" },
+          messages: [systemMessage, ...conversationHistory],
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        console.warn(`Agent API error on step ${step + 1} (${res.status}): ${errText}.`);
+        if (accumulatedActions.length > 0) {
+          return {
+            thought: lastThought,
+            reply: "I applied the first set of updates before hitting an API limit. Review the canvas and let me know if you'd like to continue.",
+            actions: accumulatedActions,
+          };
+        }
+        return fallbackAgentHandler({
+          prompt: lastUserMsg,
+          activeIndex,
+          slides: deck.slides || [],
+        });
+      }
+
+      const data = await res.json();
+      const rawContent = data?.choices?.[0]?.message?.content;
+      const parsed = parseAgentResponse(rawContent);
+
+      lastThought = parsed.thought || lastThought;
+      finalReply = parsed.reply || finalReply;
+
+      const stepObservations = [];
+      for (const action of parsed.actions) {
+        const { observation, mutation } = executeAgentTool({ action, workingDeck });
+        stepObservations.push(observation);
+        if (mutation) {
+          accumulatedActions.push(mutation);
+        }
+      }
+
+      const isDone =
+        parsed.status === "done" ||
+        parsed.actions.length === 0 ||
+        step === maxSteps - 1;
+
+      if (isDone) {
+        return {
+          thought: lastThought,
+          reply: finalReply,
+          actions: accumulatedActions,
+        };
+      }
+
+      // Feed tool execution output back into the LLM for the next internal reasoning step
+      conversationHistory.push(
+        {
+          role: "assistant",
+          content: JSON.stringify({
+            status: parsed.status,
+            thought: parsed.thought,
+            actions: parsed.actions,
+          }),
+        },
+        {
+          role: "user",
+          content: `TOOL OBSERVATIONS (Internal Step ${step + 1}/${maxSteps}):\n${stepObservations.map((o) => `- ${o}`).join("\n")}\n\nAnalyze these results against the user's goal. Issue further tools with "status": "continue", or finish with "status": "done" and a polished final "reply".`,
+        }
+      );
     }
 
-    const data = await res.json();
-    const rawContent = data?.choices?.[0]?.message?.content;
-    return parseAgentResponse(rawContent);
+    return {
+      thought: lastThought,
+      reply: finalReply,
+      actions: accumulatedActions,
+    };
   } catch (err) {
     console.warn("Agent execution failed:", err.message);
+    if (accumulatedActions.length > 0) {
+      return {
+        thought: lastThought,
+        reply: "I completed part of your request before encountering a connection issue.",
+        actions: accumulatedActions,
+      };
+    }
     return fallbackAgentHandler({
       prompt: lastUserMsg,
       activeIndex,
