@@ -3,11 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { LogOut, User as UserIcon } from 'lucide-react';
 import {
   NavigationMenu,
-  NavigationMenuContent,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
-  NavigationMenuTrigger,
   navigationMenuTriggerStyle,
 } from './ui/navigation-menu';
 import {
@@ -18,24 +16,6 @@ import {
 } from './ui/dialog';
 import { Button } from './ui/button';
 import { AuthForm } from './AuthForm';
-
-const engineLinks = [
-  {
-    title: 'Creative Engine',
-    href: '/create?engine=creative',
-    description: 'Generate visually stunning presentations with AI-powered design.',
-  },
-  {
-    title: 'Outline Planner',
-    href: '/create?engine=outline',
-    description: 'Structure your ideas into a clear, well-organized outline.',
-  },
-  {
-    title: 'Minimalist Studio',
-    href: '/create?engine=minimalist',
-    description: 'Clean, focused slides that let your content shine.',
-  },
-];
 
 export function Header({ themeColors, isAuthenticated, onLogout }) {
   const navigate = useNavigate();
@@ -88,29 +68,6 @@ export function Header({ themeColors, isAuthenticated, onLogout }) {
 
               <NavigationMenu className="hidden md:flex">
                 <NavigationMenuList>
-                  <NavigationMenuItem>
-                    <NavigationMenuTrigger>Engines</NavigationMenuTrigger>
-                    <NavigationMenuContent>
-                      <ul className="grid w-[380px] gap-2 p-2 md:w-[460px] md:grid-cols-2">
-                        {engineLinks.map((engine) => (
-                          <li key={engine.title}>
-                            <NavigationMenuLink asChild>
-                              <Link
-                                to={engine.href}
-                                className="block select-none rounded-lg p-2.5 leading-none no-underline outline-none transition-colors hover:bg-accent hover:text-accent-foreground"
-                              >
-                                <div className="text-xs font-semibold">{engine.title}</div>
-                                <div className="line-clamp-2 text-[11px] text-muted-foreground mt-1">
-                                  {engine.description}
-                                </div>
-                              </Link>
-                            </NavigationMenuLink>
-                          </li>
-                        ))}
-                      </ul>
-                    </NavigationMenuContent>
-                  </NavigationMenuItem>
-
                   <NavigationMenuItem>
                     <NavigationMenuLink asChild className={navigationMenuTriggerStyle()}>
                       <Link to="/create">New Deck</Link>

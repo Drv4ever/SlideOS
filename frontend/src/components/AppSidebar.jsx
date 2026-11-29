@@ -3,9 +3,6 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import {
   Home,
   Library,
-  Video,
-  Layout,
-  SlidersHorizontal,
   Plus,
   LogOut,
 } from 'lucide-react'
@@ -147,13 +144,6 @@ export function AppSidebar({ onLogout }) {
     return user.name || user.email?.split('@')[0] || 'Guest User'
   }
 
-  const handlePresetEngineClick = (presetType) => {
-    navigate('/create')
-    setTimeout(() => {
-      window.dispatchEvent(new CustomEvent('select-preset-engine', { detail: presetType }))
-    }, 50)
-  }
-
   const filteredDecks = recentDecks.filter(deck =>
     deck.title?.toLowerCase().includes(searchTerm.toLowerCase())
   )
@@ -238,47 +228,6 @@ export function AppSidebar({ onLogout }) {
                 >
                   <Library />
                   <span>Library</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        <SidebarSeparator className="mx-0" />
-
-        {/* Preset Engines */}
-        <SidebarGroup className="bg-sidebar-accent/50 rounded-xl px-0 mx-0 w-auto group-data-[collapsible=icon]:px-2">
-          <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">Engines</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handlePresetEngineClick('cinematic')}
-                  tooltip="Creative Engine"
-                  className="transition-all duration-150"
-                >
-                  <Video />
-                  <span>Creative Engine</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handlePresetEngineClick('poster')}
-                  tooltip="Outline Planner"
-                  className="transition-all duration-150"
-                >
-                  <Layout />
-                  <span>Outline Planner</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  onClick={() => handlePresetEngineClick('realism')}
-                  tooltip="Minimalist Studio"
-                  className="transition-all duration-150"
-                >
-                  <SlidersHorizontal />
-                  <span>Minimalist Studio</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
