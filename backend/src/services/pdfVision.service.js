@@ -1,4 +1,4 @@
-const DEFAULT_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+const DEFAULT_VISION_MODEL = "qwen/qwen3.8-27b";
 const DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 const MAX_IMAGES_PER_BATCH = 5;
 
@@ -211,6 +211,22 @@ Return STRICT JSON ONLY:
   return results.flat();
 }
 
+function buildVisionUnavailableResult(figures = []) {
+  return {
+    visionAvailable: false,
+    ocrPages: [],
+    figures: figures.map((f) => ({
+      figureId: f.figureId,
+      pageNumber: f.pageNumber,
+      kind: "illustration",
+      shouldInclude: true,
+      caption: `Visual from page ${f.pageNumber}`,
+      extractedData: [],
+      mimicPrompt: `Clean modern presentation visual inspired by page ${f.pageNumber}`,
+    })),
+  };
+}
+
 /**
  * Run Vision OCR + Figure Mimicry analysis on preprocessed PDF pages and figures.
  */
@@ -222,29 +238,22 @@ export async function analyzePdfContent({
 }) {
   const config = resolveVisionConfig(customModelConfig);
   if (!config) {
-    return {
-      visionAvailable: false,
-      ocrPages: [],
-      figures: figures.map((f) => ({
-        figureId: f.figureId,
-        pageNumber: f.pageNumber,
-        kind: "illustration",
-        shouldInclude: true,
-        caption: `Visual from page ${f.pageNumber}`,
-        extractedData: [],
-        mimicPrompt: `Clean modern presentation visual inspired by page ${f.pageNumber}`,
-      })),
-    };
+    return buildVisionUnavailableResult(figures);
   }
 
-  const [ocrPages, analyzedFigures] = await Promise.all([
-    ocrScannedPages({ scannedPages, config }),
-    analyzePdfFigures({ figures, pageTextsByNumber, config }),
-  ]);
+  try {
+    const [ocrPages, analyzedFigures] = await Promise.all([
+      ocrScannedPages({ scannedPages, config }),
+      analyzePdfFigures({ figures, pageTextsByNumber, config }),
+    ]);
 
-  return {
-    visionAvailable: true,
-    ocrPages,
-    figures: analyzedFigures,
-  };
+    return {
+      visionAvailable: true,
+      ocrPages,
+      figures: analyzedFigures,
+    };
+  } catch (err) {
+    console.warn("Vision PDF analysis failed, falling back to client OCR:", err.message);
+    return buildVisionUnavailableResult(figures);
+  }
 }

@@ -2,18 +2,26 @@ import { buildThemeBrief } from "../utils/themeBrief.js";
 
 const FIELD_DEFINITIONS = `Field definitions:
 - "heading": Slide title (concise, 3-8 words)
-- "content": Array of bullet points following the text density rules
+- "content": Array of strings following the text density rules and layout-specific formatting:
+  - For "bullets-image": 2-4 items; format each as "<Short Card Title>\\n<1-sentence detail>" (newline between title and body) so each point renders as a crisp structured card.
+  - For "stat-grid": 3-4 items; format EACH item strictly as "<Big Number/Metric>\\n<Short label & context>" (e.g. "98.4%\\nCustomer retention YoY").
+  - For "timeline": 3-5 items; format EACH item strictly as "<Date/Phase>\\n<Milestone summary>" (e.g. "Q1 2026\\nLaunch public beta").
+  - For "agenda": 3-5 items; format EACH item as "<Section Title>\\n<Brief 1-line description>".
+  - For "content-only", "two-column", "comparison": concise, punchy points; start points with "**Lead-in:** explanation" when helpful so key takeaways stand out.
+  - For "title-slide", "section-divider", "big-stat", "closing": 1 concise subtitle/context string.
+  - For "quote": 1 attribution string (e.g. "Jane Doe, CTO at Acme").
+- "leftTitle" / "rightTitle": Required ONLY when "layout" is "comparison" or "two-column". Short 2-4 word column headers (e.g. "Before Automation" / "After Automation"). Omit for other layouts.
 - "imageKeyword": 2-4 word search query for a stock photo that visually enhances this slide. Extract the most visual/concrete concept from the slide content. Examples: "solar panels desert", "diverse team meeting", "city skyline night", "medical research lab", "abstract data visualization". DO NOT use generic words like "business", "technology", "concept". Be specific and concrete.
 - "layout": One of these template types based on slide purpose:
-  - "title-slide" → For the FIRST slide only. Large centered heading, subtitle, full background image.
-  - "bullets-image" → For slides with 3+ bullet points. Heading top-left, bullets on left, image on right.
-  - "two-column" → For comparing two ideas. Two columns with sub-headings and bullets side by side.
+  - "title-slide" → For the FIRST slide only. Large heading, subtitle, right visual panel.
+  - "bullets-image" → For slides with 2-4 structured points + a strong visual. Heading top-left, cards on left, image on right.
+  - "two-column" → For comparing two ideas or grouping 4-6 points. Two columns with "leftTitle"/"rightTitle" sub-headings.
   - "big-stat" → For a single key number/statistic or impactful claim. Large central number/text with supporting context.
   - "section-divider" → For major section transitions mid-deck. Minimal text over a full background image. Should NOT be used for first/last slides.
   - "content-only" → For dense information slides. Clean heading + bullet points layout, no image needed. Use this when a slide doesn't have a strong visual concept.
   - "timeline" → For chronological sequences, history, or step-by-step processes. Vertical line with milestone cards.
-  - "stat-grid" → For slides with 3+ key metrics or numbers. 2x2 grid of big stats with labels.
-  - "comparison" → For comparing two options/approaches side by side with "Option A"/"Option B" headers.
+  - "stat-grid" → For slides with 3-4 key metrics or numbers. 2x2 grid of big stats with labels.
+  - "comparison" → For comparing two options/approaches side by side with "leftTitle"/"rightTitle" headers.
   - "agenda" → For a contents/overview/roadmap slide. Numbered section list.
   - "quote" → For a testimonial, key quote, or single strong statement. The quotation goes in "heading"; the attribution goes in the first content item.
   - "closing" → For the LAST slide only. Big centered thank-you / final message.`;
@@ -21,17 +29,20 @@ const FIELD_DEFINITIONS = `Field definitions:
 const LAYOUT_RULES = `Layout assignment rules:
 - Slide 1 MUST use "title-slide"
 - If the slide content expresses a single strong statistic, use "big-stat"
-- If the slide compares two sides/approaches, use "comparison" (or "two-column")
+- If the slide compares two sides/approaches, use "comparison" (or "two-column") and provide meaningful "leftTitle" and "rightTitle"
 - If it's a section transition (usually every 3-4 slides), use "section-divider"
 - If a clear visual keyword exists, prefer "bullets-image" over "content-only"
 - For chronological or sequential content, use "timeline"
-- For 3+ distinct metrics or numbers, use "stat-grid"
+- For 3-4 distinct metrics or numbers, use "stat-grid"
 - For a contents/agenda/roadmap overview slide, use "agenda"
 - For a single quote or testimonial, use "quote"
 - For the FINAL slide, use "closing"
+- Avoid using the same layout on 3 consecutive slides — vary visual rhythm across the deck
 - Only use "content-only" when no good visual keyword exists`;
 
-const MAX_PDF_PROMPT_CHARS = 48000;
+const MAX_PDF_PROMPT_CHARS = 18000;
+const PRIMARY_GROQ_MODEL = "openai/gpt-oss-120b";
+const FALLBACK_GROQ_MODEL = "openai/gpt-oss-20b";
 
 /**
  * Format extracted/OCR'd PDF pages and analyzed visual figures into a compact
@@ -158,7 +169,9 @@ Return STRICT JSON ONLY in this format (IMPORTANT: "slides" must contain EXACTLY
       "heading": string,
       "content": string[],
       "imageKeyword": string,
-      "layout": string
+      "layout": string,
+      "leftTitle"?: string,
+      "rightTitle"?: string
     }
   ]
 }
@@ -179,7 +192,9 @@ Return STRICT JSON ONLY in this format (IMPORTANT: "slides" must contain EXACTLY
       "heading": string,
       "content": string[],
       "imageKeyword": string,
-      "layout": string${hasPdf ? ',\n      "sourceFigureId": string | null' : ""}
+      "layout": string,
+      "leftTitle"?: string,
+      "rightTitle"?: string${hasPdf ? ',\n      "sourceFigureId": string | null' : ""}
     }
   ]
 }
@@ -197,37 +212,54 @@ ${sharedRules}`;
       : `Topic: ${prompt}`;
 
   try {
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-         model: "openai/gpt-oss-120b",
-        temperature: 0.7,
-        response_format: {
-          type: "json_object",
+    const requestModel = async (modelId) => {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
         },
-        // Adaptive output cap sized to the deck so a large deck (15+ slides)
-        // is never truncated mid-JSON by Groq's default completion limit. A
-        // too-tight cap makes the model close the JSON early with fewer slides
-        // (still valid JSON, silently wrong count), so keep ~256 tokens per
-        // slide plus a healthy preamble allowance.
-        max_tokens: Math.min(8192, 1024 + Number(slides) * 256),
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userMessage },
-        ],
-      }),
-    });
+        body: JSON.stringify({
+          model: modelId,
+          temperature: 0.7,
+          response_format: {
+            type: "json_object",
+          },
+          // Adaptive output cap sized to the deck so a large deck (15+ slides)
+          // is never truncated mid-JSON by Groq's default completion limit. A
+          // too-tight cap makes the model close the JSON early with fewer slides
+          // (still valid JSON, silently wrong count), so keep ~256 tokens per
+          // slide plus a healthy preamble allowance.
+          max_tokens: Math.min(8192, 1024 + Number(slides) * 256),
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userMessage },
+          ],
+        }),
+      });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Groq API request failed: ${response.status} ${errorText}`);
+      if (!response.ok) {
+        const errorText = await response.text();
+        const err = new Error(`Groq API request failed: ${response.status} ${errorText}`);
+        err.status = response.status;
+        throw err;
+      }
+
+      return response.json();
+    };
+
+    let data;
+    try {
+      data = await requestModel(PRIMARY_GROQ_MODEL);
+    } catch (primaryErr) {
+      if (primaryErr.status === 429 || primaryErr.status === 413) {
+        console.warn(`Primary model ${PRIMARY_GROQ_MODEL} hit ${primaryErr.status}, retrying with ${FALLBACK_GROQ_MODEL}`);
+        data = await requestModel(FALLBACK_GROQ_MODEL);
+      } else {
+        throw primaryErr;
+      }
     }
 
-    const data = await response.json();
     const raw = data?.choices?.[0]?.message?.content;
 
     if (!raw) {

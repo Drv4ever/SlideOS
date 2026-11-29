@@ -293,7 +293,10 @@ export function PresentationGenerator({ onThemeChange }) {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
         }
-        throw new Error(data?.message || data?.error || "Failed to generate presentation");
+        const errMsg = data?.details
+          ? `${data?.message || data?.error || "Failed to generate presentation"} (${data.details})`
+          : (data?.message || data?.error || "Failed to generate presentation");
+        throw new Error(errMsg);
       }
 
       if (data?.data?.fallback) {

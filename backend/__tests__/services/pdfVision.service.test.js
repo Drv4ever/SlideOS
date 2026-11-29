@@ -20,12 +20,12 @@ describe("pdfVision.service", () => {
     process.env.GROQ_API_KEY = originalKey;
   });
 
-  test("resolveVisionConfig selects Groq llama-4-scout when using Groq host", () => {
+  test("resolveVisionConfig selects Groq vision model when using Groq host", () => {
     const cfg = resolveVisionConfig();
     expect(cfg).toEqual({
       apiKey: "test-groq-key",
       baseUrl: "https://api.groq.com/openai/v1",
-      model: "meta-llama/llama-4-scout-17b-16e-instruct",
+      model: "qwen/qwen3.8-27b",
     });
   });
 
