@@ -80,6 +80,14 @@ const POSTER_STATE: WalkthroughState = {
   slideTransformed: true,
 };
 
+const LAYOUT_LABELS: Record<string, string> = {
+  'title-slide': 'Title Cover',
+  'stat-grid': 'Stat Grid',
+  modern: '2x2 Cards',
+  timeline: 'Timeline',
+  'two-column': 'Two-Column',
+};
+
 const TRANSFORMED_SLIDE_2 = {
   heading: 'Core Delivery Benchmarks',
   content: [
@@ -418,7 +426,7 @@ export default function StudioWalkthroughStage({
                                 <span>
                                   {s.copilotStatus === 'thinking'
                                     ? 'Reasoning on Slide 02…'
-                                    : 'Layout Updated · modern cards'}
+                                    : 'Layout Updated · 2x2 Cards'}
                                 </span>
                                 {s.copilotStatus === 'thinking' ? (
                                   <Spinner size={10} />
@@ -438,7 +446,7 @@ export default function StudioWalkthroughStage({
                           style={{ paddingTop: 4 }}
                         >
                           <span>Theme: Terra</span>
-                          <span>Layout: {activeSlide.layout}</span>
+                          <span>{LAYOUT_LABELS[activeSlide.layout] || 'Visual Slide'}</span>
                         </div>
                       )}
                     </div>
@@ -513,7 +521,7 @@ export default function StudioWalkthroughStage({
                             <span>
                               Slide 0{s.activeSlideIdx + 1} of {slides.length} ·{' '}
                               <strong style={{ color: '#e5e5e5', fontWeight: 500 }}>
-                                {activeSlide.layout}
+                                {LAYOUT_LABELS[activeSlide.layout] || 'Visual Slide'}
                               </strong>
                             </span>
                           </div>
@@ -577,8 +585,7 @@ export default function StudioWalkthroughStage({
                                   <span>Applied Layout Change</span>
                                 </div>
                                 <div className="slideos-applied-desc">
-                                  Converted Slide 02 from stat-grid to modern 2x2 cards on
-                                  Terra Dark.
+                                  Converted Slide 02 into a 2x2 card grid on Terra Dark.
                                 </div>
                               </div>
                             </Collapse>

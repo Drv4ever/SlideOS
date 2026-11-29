@@ -4,22 +4,18 @@ import { RevealBlock, RevealGroup, RevealItem } from './ScrollReveal';
 
 const LAYOUT_ARCHETYPES = [
   {
-    key: 'title-slide · section-divider',
     title: 'Title & Section Dividers',
     detail: 'Opening cover frames and full-bleed chapter transitions that establish deck rhythm.',
   },
   {
-    key: 'two-column · comparison',
     title: 'Two-Column & Comparison',
     detail: 'Balanced side-by-side contrasts for before/after analysis, pros/cons, and tradeoffs.',
   },
   {
-    key: 'stat-grid · big-stat',
     title: 'Stat Grid & Big Stat',
     detail: 'High-impact numeric callouts with automatic box sizing so figures never clip.',
   },
   {
-    key: 'timeline · agenda · modern',
     title: 'Timeline, Agenda & Card Pillars',
     detail: 'Sequential roadmaps, numbered meeting agendas, and multi-pillar visual cards.',
   },
@@ -67,23 +63,18 @@ export default function ProductShowcaseSection() {
         >
           {LAYOUT_ARCHETYPES.map((item, idx) => (
             <RevealItem key={item.title}>
-              <div className="py-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 sm:gap-8">
-                <div className="flex items-baseline gap-4 min-w-0">
-                  <span className="text-xs font-medium tabular-nums text-orange-400 shrink-0">
-                    0{idx + 1}
-                  </span>
-                  <div>
-                    <h3 className="text-base font-semibold text-foreground">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-neutral-400 mt-1 leading-relaxed">
-                      {item.detail}
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[11px] font-medium text-neutral-500 shrink-0 sm:text-right pl-8 sm:pl-0">
-                  {item.key}
+              <div className="py-5 flex items-baseline gap-4 min-w-0">
+                <span className="text-xs font-medium tabular-nums text-orange-400 shrink-0">
+                  0{idx + 1}
                 </span>
+                <div>
+                  <h3 className="text-base font-semibold text-foreground">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-neutral-400 mt-1 leading-relaxed">
+                    {item.detail}
+                  </p>
+                </div>
               </div>
             </RevealItem>
           ))}
