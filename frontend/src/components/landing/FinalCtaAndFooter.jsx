@@ -61,7 +61,7 @@ export default function FinalCtaAndFooter({ onOpenAuth }) {
          =================================================================== */}
       <footer className="border-t border-border bg-[#141414] py-14 px-5 sm:px-6">
         <div className="max-w-6xl mx-auto">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-8 pb-10 border-b border-border">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-8 pb-10 border-b border-border">
             {/* Brand column */}
             <div className="col-span-2 sm:col-span-1 space-y-3">
               <Link to="/" className="inline-flex items-center gap-2 text-foreground">
@@ -81,35 +81,6 @@ export default function FinalCtaAndFooter({ onOpenAuth }) {
               <p className="text-xs text-neutral-500 leading-relaxed max-w-[220px]">
                 Presentation studio with declarative layouts, dual editors, and native PPTX/PDF export.
               </p>
-            </div>
-
-            {/* Workspace */}
-            <div>
-              <h3 className="text-xs font-semibold text-neutral-300 mb-3">
-                Workspace
-              </h3>
-              <ul className="space-y-2 text-xs text-neutral-400">
-                <li>
-                  <Link to="/create" className="hover:text-neutral-100 transition-colors">
-                    New Presentation
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/create?engine=creative" className="hover:text-neutral-100 transition-colors">
-                    Creative Engine
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/create?engine=outline" className="hover:text-neutral-100 transition-colors">
-                    Outline Planner
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/create?engine=minimalist" className="hover:text-neutral-100 transition-colors">
-                    Minimalist Studio
-                  </Link>
-                </li>
-              </ul>
             </div>
 
             {/* Product */}
