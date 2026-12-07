@@ -1,7 +1,6 @@
 import { toOutlineSlide } from "./designedLayouts";
 import { themes } from "./themes";
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+import { generatePresentationWithActiveEngine } from "../services/providerService";
 
 // Resolve a theme id to its full brief (colors, fonts) so the backend can tell
 // the LLM what the theme looks like instead of a bare id.
@@ -71,9 +70,7 @@ function normalizeRemixSlides(rawSlides) {
   }));
 }
 
-// Shared POST to the existing generate pipeline with mode=remix. The controller
-// keeps the exact same response shape (slides + images), so the whole render
-// pipeline is reused untouched.
+// Shared POST to the active LLM engine (backend or local bridge) with mode=remix.
 async function callRemix({ slides, prompt, themeId, textAmount, tone, audience, scenario }) {
   const token = localStorage.getItem("token");
   const isLikelyJwt = token && token.split(".").length === 3;
@@ -83,13 +80,8 @@ async function callRemix({ slides, prompt, themeId, textAmount, tone, audience, 
     throw new Error("Please login first. Missing or invalid auth token.");
   }
 
-  const res = await fetch(`${API_BASE_URL}/generate`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({
+  const { ok, status, data } = await generatePresentationWithActiveEngine(
+    {
       prompt,
       slides: Math.max(1, Math.min(20, slides)),
       textAmount,
@@ -98,12 +90,17 @@ async function callRemix({ slides, prompt, themeId, textAmount, tone, audience, 
       scenario: scenario || "auto",
       theme: themePayload(themeId),
       mode: "remix",
-    }),
-  });
+    },
+    {
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
 
-  const data = await res.json();
-  if (!res.ok) {
-    if (res.status === 401) {
+  if (!ok) {
+    if (status === 401) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
     }

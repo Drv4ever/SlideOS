@@ -91,4 +91,48 @@ describe("Agent Action Dispatch Logic", () => {
     expect(nextSlides[1].heading).toBe("Market Validation");
     expect(nextSlides[1].layout).toBe("stat-grid");
   });
+
+  it("should apply set_column_titles and batch_update_slides across multiple slides", () => {
+    const initialSlides = [
+      { id: "s1", heading: "Compare", layout: "comparison", content: ["A", "B"] },
+      { id: "s2", heading: "Metrics", layout: "content-only", content: ["C"] },
+    ];
+
+    const actions = [
+      {
+        type: "set_column_titles",
+        params: { slideIndex: 0, leftTitle: "Legacy", rightTitle: "SlideOS" },
+      },
+      {
+        type: "batch_update_slides",
+        params: {
+          updates: [{ slideIndex: 1, heading: "Key Metrics", layout: "stat-grid" }],
+        },
+      },
+    ];
+
+    let nextSlides = [...initialSlides];
+    actions.forEach((act) => {
+      if (act.type === "set_column_titles") {
+        nextSlides[act.params.slideIndex] = {
+          ...nextSlides[act.params.slideIndex],
+          leftTitle: act.params.leftTitle,
+          rightTitle: act.params.rightTitle,
+        };
+      } else if (act.type === "batch_update_slides") {
+        act.params.updates.forEach((u) => {
+          nextSlides[u.slideIndex] = {
+            ...nextSlides[u.slideIndex],
+            heading: u.heading ?? nextSlides[u.slideIndex].heading,
+            layout: u.layout ?? nextSlides[u.slideIndex].layout,
+          };
+        });
+      }
+    });
+
+    expect(nextSlides[0].leftTitle).toBe("Legacy");
+    expect(nextSlides[0].rightTitle).toBe("SlideOS");
+    expect(nextSlides[1].heading).toBe("Key Metrics");
+    expect(nextSlides[1].layout).toBe("stat-grid");
+  });
 });

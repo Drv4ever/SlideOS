@@ -34,6 +34,10 @@ const presentationSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    copilotThreads: {
+      type: mongoose.Schema.Types.Mixed,
+      default: [],
+    },
   },
   { timestamps: true }
 );

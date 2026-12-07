@@ -67,7 +67,7 @@ export const getMyPresentationById = async (req, res) => {
 export const updatePresentation = async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, content, theme, slidesCount, isPublic } = req.body;
+    const { title, content, theme, slidesCount, isPublic, copilotThreads } = req.body;
 
     const presentation = await Presentation.findById(id);
     if (!presentation) {
@@ -94,6 +94,15 @@ export const updatePresentation = async (req, res) => {
     if (theme) presentation.theme = theme;
     if (typeof slidesCount === "number") presentation.slidesCount = slidesCount;
     if (typeof isPublic === "boolean") presentation.isPublic = isPublic;
+    if (Array.isArray(copilotThreads)) {
+      presentation.copilotThreads = copilotThreads.slice(0, 12).map((thread) => ({
+        id: String(thread?.id || "default"),
+        title: String(thread?.title || "Chat").slice(0, 80),
+        updatedAt: thread?.updatedAt || new Date().toISOString(),
+        messages: Array.isArray(thread?.messages) ? thread.messages.slice(-50) : [],
+      }));
+      presentation.markModified("copilotThreads");
+    }
     if (content) presentation.markModified("content");
 
     const updatedDoc = await presentation.save();

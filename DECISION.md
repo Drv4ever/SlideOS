@@ -237,3 +237,23 @@ flowchart LR
     ImgRes -->|"Yes (Mimic PDF Visual)"| Flux["Pollinations Flux (16:9, Theme-Matched)"]
     ImgRes -->|"No (Stock Required)"| Unsplash["Unsplash Stock Photo"]
 ```
+
+---
+
+# 7. Multi-Provider PC-Account AI Runtime & Full-Control Copilot Studio
+
+### 7.1. Decision: Official Headless CLI Invocation (`agy`, `codex`, `claude`) + Optional `slideos-bridge` vs Token Harvesting
+- **Decision**: Auto-detect and invoke official user-authenticated CLI binaries (`agy -p`, `codex exec`, `claude -p`) and local Ollama (`127.0.0.1:11434`) via `backend/src/services/llm/` when running locally, or via an optional standalone local companion server (`bridge/server.js` listening strictly on `127.0.0.1:11435`) when accessing a hosted frontend.
+- **Why**:
+  1. **Zero Credential Scraping**: SlideOS never reads, copies, or spoofs private OS keyrings, `~/.codex/auth.json`, or desktop session cookies. Each official CLI manages its own user-approved login session and quota.
+  2. **Process & Command-Length Safety**: Windows npm `.cmd` shims are unwrapped to Node entrypoints (`shell: false`), large Codex/Claude prompts pipe via `stdin` to avoid `cmd.exe` 8,191-character command limits, and `AbortSignal` kills active child process trees cleanly on user cancel.
+  3. **Production Server Guardrail**: Remote multi-tenant deployments block server-side CLI spawning (`NODE_ENV === "production"` unless `ENABLE_LOCAL_CLI_PROVIDERS=true`), requiring `slideos-bridge` with Chrome Private Network Access headers and a per-launch `X-SlideOS-Bridge-Token` pairing token for non-localhost origins.
+
+### 7.2. Decision: Unified `llmRouter.service.js` Across All AI Surfaces & Full Chat Control
+- **Decision**: Route Deck Generation, Deck/Slide Remix, Copilot Chat, AI Pitch Doctor (`auditDeckWithAI`), and Vision capability checks (`pdfVision.service.js`) through a single `invokeLLM` router while upgrading `SlideAgentSidebar.jsx` with full user chat control.
+- **Key Upgrades**:
+  - **Real-Time SSE Step Streaming**: Emits live `status`, `thought`, `tool_start`, `tool_result`, `chunk`, `proposal`, and `done` events wired to `AbortController`.
+  - **Execution Modes**: Users can toggle between **Auto-Apply** (`Ctrl+Z` undoable) and **Approve First** (`CopilotActionPreview` diff cards with per-action selection).
+  - **Full Thread Control**: Multi-thread chat persistence per deck (`Presentation.copilotThreads` isolated from `/share/:id` public views, plus `localStorage`), **Stop**, **Regenerate**, **Edit & Resend**, **Copy**, **Clear**, slide scope targeting (`Active` / `All` / `Range`), and custom instructions.
+  - **Expanded Canvas Tools**: Added `set_column_titles`, `update_theme`, `regenerate_image`, `batch_update_slides`, and `generate_all_speaker_notes`.
+

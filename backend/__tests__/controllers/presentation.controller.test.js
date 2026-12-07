@@ -78,10 +78,35 @@ describe("presentation controller — sharing & guest mode", () => {
       expect(data.title).toBe("Shared Deck");
       expect(data.content.slides).toHaveLength(1);
       expect(data).not.toHaveProperty("userId");
+      expect(data).not.toHaveProperty("copilotThreads");
     });
   });
 
   describe("updatePresentation", () => {
+    test("persists copilotThreads for deck owner", async () => {
+      const presentation = {
+        _id: "deck-1",
+        userId: { toString: () => "user-1" },
+        title: "Deck",
+        markModified: jest.fn(),
+        save: jest.fn().mockResolvedValue({ _id: "deck-1" }),
+      };
+      Presentation.findById.mockResolvedValue(presentation);
+
+      mockReq = {
+        params: { id: "deck-1" },
+        body: {
+          copilotThreads: [{ id: "t1", title: "Thread 1", messages: [{ role: "user", content: "Hi" }] }],
+        },
+        user: { id: "user-1" },
+      };
+
+      await updatePresentation(mockReq, mockRes);
+
+      expect(presentation.copilotThreads).toHaveLength(1);
+      expect(presentation.markModified).toHaveBeenCalledWith("copilotThreads");
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+    });
     test("persists isPublic when toggling sharing on", async () => {
       const presentation = {
         _id: "deck-1",

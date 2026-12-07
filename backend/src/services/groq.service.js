@@ -1,4 +1,5 @@
 import { buildThemeBrief } from "../utils/themeBrief.js";
+import { invokeLLM } from "./llm/llmRouter.service.js";
 
 const FIELD_DEFINITIONS = `Field definitions:
 - "heading": Slide title (concise, 3-8 words)
@@ -41,12 +42,36 @@ const LAYOUT_RULES = `Layout assignment rules:
 - Only use "content-only" when no good visual keyword exists`;
 
 const MAX_PDF_PROMPT_CHARS = 18000;
-const PRIMARY_GROQ_MODEL = "openai/gpt-oss-120b";
-const FALLBACK_GROQ_MODEL = "openai/gpt-oss-20b";
+
+const DECK_GENERATION_SCHEMA = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    slides: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          slideNumber: { type: "number" },
+          heading: { type: "string" },
+          content: { type: "array", items: { type: "string" } },
+          imageKeyword: { type: "string" },
+          layout: { type: "string" },
+          leftTitle: { type: "string" },
+          rightTitle: { type: "string" },
+          sourceFigureId: { type: ["string", "null"] },
+          sourceAttachmentId: { type: ["string", "null"] },
+        },
+        required: ["slideNumber", "heading", "content", "imageKeyword", "layout"],
+      },
+    },
+  },
+  required: ["title", "slides"],
+};
 
 /**
  * Format extracted/OCR'd PDF pages and analyzed visual figures into a compact
- * grounded prompt payload for Groq deck synthesis.
+ * grounded prompt payload for deck synthesis.
  */
 export function buildPdfPromptContext(pdfContext, userPrompt = "") {
   const fileName = pdfContext?.fileName || "Attached PDF";
@@ -92,6 +117,20 @@ export function buildPdfPromptContext(pdfContext, userPrompt = "") {
   return `${directive}Source Document: "${fileName}"\n\n[DOCUMENT CONTENT]\n${docBody}${figureCatalog}`;
 }
 
+function parseDeckJson(raw) {
+  const cleanRaw = String(raw || "").replace(/```json|```/gi, "").trim();
+  try {
+    return JSON.parse(cleanRaw);
+  } catch {
+    const first = cleanRaw.indexOf("{");
+    const last = cleanRaw.lastIndexOf("}");
+    if (first !== -1 && last > first) {
+      return JSON.parse(cleanRaw.slice(first, last + 1));
+    }
+    throw new Error("Model output was not valid JSON.");
+  }
+}
+
 export async function generateWithGroq({
   audience,
   prompt,
@@ -102,13 +141,11 @@ export async function generateWithGroq({
   tone = "neutral",
   mode = "generate",
   pdfContext = null,
+  images = null,
+  customModelConfig = null,
+  allowLocalCli = null,
+  signal = null,
 }) {
-  const apiKey = process.env.GROQ_API_KEY;
-
-  if (!apiKey) {
-    throw new Error("GROQ_API_KEY is not defined. Check your .env file.");
-  }
-
   let textAmountGuideline = "";
   if (textAmount === "minimal") {
     textAmountGuideline = "Exactly 1-2 bullet points per slide. Each point must be a single short sentence (max 8 words). Very brief.";
@@ -124,6 +161,10 @@ export async function generateWithGroq({
 
   const themeBrief = buildThemeBrief(theme);
   const hasPdf = Boolean(pdfContext && (pdfContext.pages?.length || pdfContext.documentText));
+  const validImages = Array.isArray(images)
+    ? images.filter((img) => img && typeof img.dataUrl === "string" && img.dataUrl.startsWith("data:image/"))
+    : [];
+  const hasImages = validImages.length > 0;
 
   const sharedRules = `Rules:
 - CRITICAL: The "slides" array MUST contain EXACTLY ${slides} slide objects. Not one more, not one less.
@@ -147,6 +188,18 @@ PDF Grounding Rules:
 - Base slide headings, facts, statistics, and narrative flow faithfully on [DOCUMENT CONTENT] and [PDF VISUAL FIGURES].
 - Synthesize clear section headings rather than dumping raw paragraphs; do not invent facts absent from the PDF.
 - Act as an autonomous visual director: assign "sourceFigureId" whenever a PDF visual should be mimicked for the slide, and set "sourceFigureId": null with a crisp "imageKeyword" whenever a stock photo fits better.`
+    : "";
+
+  const imageSchemaNote = hasImages
+    ? `
+- "sourceAttachmentId": Optional string ID (e.g. "${validImages[0]?.id}") from [USER ATTACHED IMAGES] when that exact user image should appear directly on the slide, or null when a stock photo is preferred.`
+    : "";
+
+  const imageGroundingRules = hasImages
+    ? `
+Attached Image Rules:
+- Inspect every attached image carefully: extract any headings, charts, metrics, diagrams, or UI elements visible in the image(s) and build structured slides from them.
+- If a user-attached image works well directly as a slide visual, set "sourceAttachmentId" to its ID; otherwise set "sourceAttachmentId": null with a crisp "imageKeyword".`
     : "";
 
   const isRemix = mode === "remix";
@@ -194,80 +247,50 @@ Return STRICT JSON ONLY in this format (IMPORTANT: "slides" must contain EXACTLY
       "imageKeyword": string,
       "layout": string,
       "leftTitle"?: string,
-      "rightTitle"?: string${hasPdf ? ',\n      "sourceFigureId": string | null' : ""}
+      "rightTitle"?: string${hasPdf ? ',\n      "sourceFigureId": string | null' : ""}${hasImages ? ',\n      "sourceAttachmentId": string | null' : ""}
     }
   ]
 }
 
-${FIELD_DEFINITIONS}${pdfSchemaNote}
+${FIELD_DEFINITIONS}${pdfSchemaNote}${imageSchemaNote}
 
-${LAYOUT_RULES}${pdfGroundingRules}
+${LAYOUT_RULES}${pdfGroundingRules}${imageGroundingRules}
 
 ${sharedRules}`;
+
+  const imageCatalogText = hasImages
+    ? `\n\n[USER ATTACHED IMAGES]\n${validImages.map((img) => `- id="${img.id}" name="${img.name || "image"}"`).join("\n")}`
+    : "";
 
   const userMessage = isRemix
     ? prompt
     : hasPdf
-      ? buildPdfPromptContext(pdfContext, prompt)
-      : `Topic: ${prompt}`;
+      ? `${buildPdfPromptContext(pdfContext, prompt)}${imageCatalogText}`
+      : hasImages
+        ? `${prompt?.trim() ? `Topic / Instructions: ${prompt.trim()}` : "Create a clear, engaging presentation based on the attached image(s)."}${imageCatalogText}`
+        : `Topic: ${prompt}`;
+
+  const llmUserMessage = hasImages
+    ? { role: "user", content: userMessage, attachments: validImages }
+    : { role: "user", content: userMessage };
 
   try {
-    const requestModel = async (modelId) => {
-      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: modelId,
-          temperature: 0.7,
-          response_format: {
-            type: "json_object",
-          },
-          // Adaptive output cap sized to the deck so a large deck (15+ slides)
-          // is never truncated mid-JSON by Groq's default completion limit. A
-          // too-tight cap makes the model close the JSON early with fewer slides
-          // (still valid JSON, silently wrong count), so keep ~256 tokens per
-          // slide plus a healthy preamble allowance.
-          max_tokens: Math.min(8192, 1024 + Number(slides) * 256),
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userMessage },
-          ],
-        }),
-      });
+    const result = await invokeLLM({
+      providerConfig: customModelConfig,
+      systemPrompt,
+      messages: [llmUserMessage],
+      jsonSchema: DECK_GENERATION_SCHEMA,
+      jsonMode: true,
+      temperature: 0.7,
+      // Adaptive output cap sized to the deck so a large deck (15+ slides)
+      // is never truncated mid-JSON by default completion limits.
+      maxTokens: Math.min(8192, 1024 + Number(slides) * 256),
+      stream: false,
+      signal,
+      allowLocalCli,
+    });
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        const err = new Error(`Groq API request failed: ${response.status} ${errorText}`);
-        err.status = response.status;
-        throw err;
-      }
-
-      return response.json();
-    };
-
-    let data;
-    try {
-      data = await requestModel(PRIMARY_GROQ_MODEL);
-    } catch (primaryErr) {
-      if (primaryErr.status === 429 || primaryErr.status === 413) {
-        console.warn(`Primary model ${PRIMARY_GROQ_MODEL} hit ${primaryErr.status}, retrying with ${FALLBACK_GROQ_MODEL}`);
-        data = await requestModel(FALLBACK_GROQ_MODEL);
-      } else {
-        throw primaryErr;
-      }
-    }
-
-    const raw = data?.choices?.[0]?.message?.content;
-
-    if (!raw) {
-      throw new Error("Groq response did not include any content.");
-    }
-
-    const cleanRaw = raw.replace(/```json|```/gi, "").trim();
-    const parsed = JSON.parse(cleanRaw);
+    const parsed = parseDeckJson(result.content);
     return normalizeSlideCount(parsed, slides);
   } catch (err) {
     console.error("Groq API error:", err.message || err);

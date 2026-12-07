@@ -1,13 +1,23 @@
+import { providerSupportsVision, normalizeProviderConfig } from "./llm/llmRouter.service.js";
+
 const DEFAULT_VISION_MODEL = "qwen/qwen3.8-27b";
 const DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 const MAX_IMAGES_PER_BATCH = 5;
 
 /**
  * Resolve vision-capable endpoint credentials from custom config or environment.
+ * Text-only CLIs fall back transparently to Groq / Gemini vision when configured.
  */
 export function resolveVisionConfig(customModelConfig = null) {
-  const apiKey = customModelConfig?.apiKey || process.env.GROQ_API_KEY;
-  const baseUrl = (customModelConfig?.baseUrl || DEFAULT_GROQ_BASE_URL).replace(/\/$/, "");
+  const canUseCustomForVision = customModelConfig ? providerSupportsVision(customModelConfig) : false;
+  const effectiveCustom = canUseCustomForVision ? normalizeProviderConfig(customModelConfig) : null;
+
+  const apiKey = effectiveCustom?.apiKey || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY;
+  const fallbackBase =
+    !process.env.GROQ_API_KEY && process.env.GEMINI_API_KEY
+      ? "https://generativelanguage.googleapis.com/v1beta/openai"
+      : DEFAULT_GROQ_BASE_URL;
+  const baseUrl = (effectiveCustom?.baseUrl || fallbackBase).replace(/\/$/, "");
   const isLocal = baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1");
 
   if (!apiKey && !isLocal) {
@@ -16,12 +26,12 @@ export function resolveVisionConfig(customModelConfig = null) {
 
   // If custom config points to Groq (or uses the text-only default model),
   // swap to Groq's multimodal vision model so image_url inputs succeed.
-  const configuredModel = customModelConfig?.model;
+  const configuredModel = effectiveCustom?.model;
   const isGroqHost = baseUrl.includes("api.groq.com");
-  const model =
-    !configuredModel || isGroqHost
-      ? DEFAULT_VISION_MODEL
-      : configuredModel;
+  const isGeminiHost = baseUrl.includes("generativelanguage.googleapis.com");
+  const model = isGroqHost
+    ? DEFAULT_VISION_MODEL
+    : configuredModel || (isGeminiHost ? "gemini-2.5-flash" : DEFAULT_VISION_MODEL);
 
   return { apiKey, baseUrl, model };
 }

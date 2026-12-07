@@ -1,35 +1,33 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
-const AGENT_URL = `${API_BASE_URL}/agent`;
-const MODEL_CONFIG_KEY = "slideos_custom_model_config";
+import {
+  getCustomModelConfig,
+  saveCustomModelConfig,
+  resolveExecutionTarget,
+} from "./providerService";
 
-const getHeaders = () => {
-  const token = localStorage.getItem("token");
-  const headers = { "Content-Type": "application/json" };
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-  return headers;
-};
+export { getCustomModelConfig, saveCustomModelConfig };
 
-export function getCustomModelConfig() {
-  try {
-    const raw = localStorage.getItem(MODEL_CONFIG_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-export function saveCustomModelConfig(config) {
-  try {
-    if (!config) {
-      localStorage.removeItem(MODEL_CONFIG_KEY);
-    } else {
-      localStorage.setItem(MODEL_CONFIG_KEY, JSON.stringify(config));
+function sanitizeAgentMessages(messages = []) {
+  return (messages || []).map((msg) => {
+    const clean = { role: msg.role, content: msg.content || "" };
+    if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+      const valid = msg.attachments
+        .map((att) => {
+          const dataUrl = att?.dataUrl || att?.thumbDataUrl || "";
+          if (!dataUrl) return null;
+          return {
+            id: att.id,
+            name: att.name || "image",
+            mimeType: att.mimeType || "image/jpeg",
+            dataUrl,
+          };
+        })
+        .filter(Boolean);
+      if (valid.length > 0) {
+        clean.attachments = valid;
+      }
     }
-  } catch (e) {
-    console.error("Failed to save custom model config:", e);
-  }
+    return clean;
+  });
 }
 
 /**
@@ -39,14 +37,20 @@ export async function sendAgentMessage({
   messages,
   deck,
   activeIndex = 0,
+  chatOptions = {},
 }) {
   const customModelConfig = getCustomModelConfig();
+  const target = resolveExecutionTarget(customModelConfig);
+  const endpoint =
+    target.mode === "bridge"
+      ? `${target.baseUrl}/v1/agent/chat`
+      : `${target.baseUrl}/agent/chat`;
 
-  const response = await fetch(`${AGENT_URL}/chat`, {
+  const response = await fetch(endpoint, {
     method: "POST",
-    headers: getHeaders(),
+    headers: target.headers,
     body: JSON.stringify({
-      messages,
+      messages: sanitizeAgentMessages(messages),
       deck: {
         title: deck.title || "My Presentation",
         slides: deck.slides || [],
@@ -54,6 +58,7 @@ export async function sendAgentMessage({
       },
       activeIndex,
       customModelConfig,
+      chatOptions,
     }),
   });
 
@@ -68,23 +73,35 @@ export async function sendAgentMessage({
 
 /**
  * Stream conversation response from the SlideOS Copilot agent via SSE.
- * Internal multi-step tool execution stays hidden on the backend;
- * only the final reply chunks and canvas actions are streamed to the UI.
+ * Emits real-time status, thought, tool_start, tool_result, chunk, proposal, and done events.
  */
 export async function sendAgentMessageStream({
   messages,
   deck,
   activeIndex = 0,
+  chatOptions = {},
+  signal = null,
+  onStatus,
+  onThought,
+  onToolStart,
+  onToolResult,
   onChunk,
+  onProposal,
   onDone,
 }) {
   const customModelConfig = getCustomModelConfig();
+  const target = resolveExecutionTarget(customModelConfig);
+  const endpoint =
+    target.mode === "bridge"
+      ? `${target.baseUrl}/v1/agent/chat/stream`
+      : `${target.baseUrl}/agent/chat/stream`;
 
-  const response = await fetch(`${AGENT_URL}/chat/stream`, {
+  const response = await fetch(endpoint, {
     method: "POST",
-    headers: getHeaders(),
+    headers: target.headers,
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
-      messages,
+      messages: sanitizeAgentMessages(messages),
       deck: {
         title: deck.title || "My Presentation",
         slides: deck.slides || [],
@@ -92,6 +109,7 @@ export async function sendAgentMessageStream({
       },
       activeIndex,
       customModelConfig,
+      chatOptions,
     }),
   });
 
@@ -103,7 +121,7 @@ export async function sendAgentMessageStream({
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8");
   let buffer = "";
-  let finalPayload = { reply: "", actions: [] };
+  let finalPayload = { reply: "", actions: [], pendingActions: [] };
 
   const processFrame = (frame) => {
     const lines = frame.split(/\r?\n/);
@@ -127,8 +145,18 @@ export async function sendAgentMessageStream({
       return;
     }
 
-    if (eventName === "chunk" && parsed.delta) {
+    if (eventName === "status") {
+      onStatus?.(parsed);
+    } else if (eventName === "thought") {
+      onThought?.(parsed);
+    } else if (eventName === "tool_start") {
+      onToolStart?.(parsed);
+    } else if (eventName === "tool_result") {
+      onToolResult?.(parsed);
+    } else if (eventName === "chunk" && parsed.delta) {
       onChunk?.(parsed.delta);
+    } else if (eventName === "proposal") {
+      onProposal?.(parsed);
     } else if (eventName === "done") {
       finalPayload = parsed;
       onDone?.(parsed);
@@ -137,21 +165,32 @@ export async function sendAgentMessageStream({
     }
   };
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
 
-    buffer += decoder.decode(value, { stream: true });
-    const frames = buffer.split(/\r?\n\r?\n/);
-    buffer = frames.pop() || "";
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() || "";
 
-    for (const frame of frames) {
-      if (frame.trim()) processFrame(frame);
+      for (const frame of frames) {
+        if (frame.trim()) processFrame(frame);
+      }
     }
-  }
 
-  if (buffer.trim()) {
-    processFrame(buffer);
+    if (buffer.trim()) {
+      processFrame(buffer);
+    }
+  } catch (err) {
+    if (err.name === "AbortError") {
+      try {
+        await reader.cancel();
+      } catch {
+        // Ignore reader cancel cleanup errors
+      }
+    }
+    throw err;
   }
 
   return finalPayload;
@@ -160,16 +199,25 @@ export async function sendAgentMessageStream({
 /**
  * Request an autonomous Pitch Doctor assessment of the deck
  */
-export async function auditDeckPresentation({ deck }) {
-  const response = await fetch(`${AGENT_URL}/audit`, {
+export async function auditDeckPresentation({ deck, includeAiFixes = false }) {
+  const customModelConfig = getCustomModelConfig();
+  const target = resolveExecutionTarget(customModelConfig);
+  const endpoint =
+    target.mode === "bridge"
+      ? `${target.baseUrl}/v1/agent/audit`
+      : `${target.baseUrl}/agent/audit`;
+
+  const response = await fetch(endpoint, {
     method: "POST",
-    headers: getHeaders(),
+    headers: target.headers,
     body: JSON.stringify({
       deck: {
         title: deck.title || "My Presentation",
         slides: deck.slides || [],
         theme: deck.theme,
       },
+      customModelConfig,
+      includeAiFixes,
     }),
   });
 

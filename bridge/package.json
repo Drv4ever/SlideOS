@@ -1,0 +1,14 @@
+{
+  "name": "slideos-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local AI bridge for SlideOS to connect PC-authenticated CLIs (Antigravity, Codex, Claude) and Ollama.",
+  "main": "server.js",
+  "bin": {
+    "slideos-bridge": "./server.js"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

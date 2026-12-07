@@ -219,5 +219,108 @@ describe("agent.service unit tests", () => {
         global.fetch = originalFetch;
       }
     });
+
+    it("should emit status, thought, and tool_result lifecycle events", async () => {
+      const originalFetch = global.fetch;
+      global.fetch = async () => ({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  status: "done",
+                  thought: "Setting column headers",
+                  reply: "Updated comparison headers.",
+                  actions: [
+                    {
+                      type: "set_column_titles",
+                      params: { slideIndex: 0, leftTitle: "Legacy", rightTitle: "SlideOS" },
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      });
+
+      const events = [];
+      try {
+        const result = await runAgentChat({
+          messages: [{ role: "user", content: "Label columns" }],
+          deck: {
+            title: "Demo",
+            slides: [{ heading: "Compare", layout: "comparison", content: ["A", "B"] }],
+          },
+          activeIndex: 0,
+          customModelConfig: { provider: "groq", apiKey: "k" },
+          onEvent: (ev) => events.push(ev),
+        });
+
+        expect(result.actions).toHaveLength(1);
+        expect(result.actions[0].type).toBe("set_column_titles");
+        expect(events.some((e) => e.type === "status" && e.state === "thinking")).toBe(true);
+        expect(events.some((e) => e.type === "thought")).toBe(true);
+        expect(events.some((e) => e.type === "tool_result" && e.mutated === true)).toBe(true);
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+  });
+
+  describe("expanded executeAgentTool actions", () => {
+    it("supports set_column_titles, batch_update_slides, update_theme, regenerate_image, and generate_all_speaker_notes", () => {
+      const workingDeck = {
+        title: "Deck",
+        theme: { primary: "#3b82f6" },
+        slides: [
+          { heading: "S1", layout: "comparison", content: ["A", "B"] },
+          { heading: "S2", layout: "content-only", content: ["C"] },
+        ],
+      };
+
+      const colRes = executeAgentTool({
+        action: { type: "set_column_titles", params: { slideIndex: 0, leftTitle: "Before", rightTitle: "After" } },
+        workingDeck,
+      });
+      expect(colRes.mutation.type).toBe("set_column_titles");
+      expect(workingDeck.slides[0].leftTitle).toBe("Before");
+
+      const batchRes = executeAgentTool({
+        action: {
+          type: "batch_update_slides",
+          params: {
+            updates: [{ slideIndex: 1, heading: "Updated S2", layout: "stat-grid" }],
+          },
+        },
+        workingDeck,
+      });
+      expect(batchRes.mutation.type).toBe("batch_update_slides");
+      expect(workingDeck.slides[1].layout).toBe("stat-grid");
+
+      const themeRes = executeAgentTool({
+        action: { type: "update_theme", params: { themeId: "noir", primary: "#18181b" } },
+        workingDeck,
+      });
+      expect(themeRes.mutation.type).toBe("update_theme");
+      expect(workingDeck.theme.primary).toBe("#18181b");
+
+      const imgRes = executeAgentTool({
+        action: { type: "regenerate_image", params: { slideIndex: 0, imageKeyword: "futuristic office", mode: "ai" } },
+        workingDeck,
+      });
+      expect(imgRes.mutation.params.mode).toBe("ai");
+
+      const notesRes = executeAgentTool({
+        action: {
+          type: "generate_all_speaker_notes",
+          params: { notesByIndex: [{ slideIndex: 0, notes: "Note 1" }, { slideIndex: 1, notes: "Note 2" }] },
+        },
+        workingDeck,
+      });
+      expect(notesRes.mutation.params.notesByIndex).toHaveLength(2);
+      expect(workingDeck.slides[1].speakerNotes).toBe("Note 2");
+    });
   });
 });

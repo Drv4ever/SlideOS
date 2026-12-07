@@ -20,6 +20,7 @@ import {
   TrendingUp,
   Loader2,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import { auditDeckPresentation } from "../../services/agentService";
 import { toast } from "sonner";
@@ -35,8 +36,9 @@ export default function PitchDoctorModal({
   const [loading, setLoading] = useState(false);
   const [auditData, setAuditData] = useState(null);
   const [appliedFixes, setAppliedFixes] = useState({});
+  const [includeAiFixes, setIncludeAiFixes] = useState(false);
 
-  const runAudit = async () => {
+  const runAudit = async (withAi = includeAiFixes) => {
     setLoading(true);
     try {
       const result = await auditDeckPresentation({
@@ -45,6 +47,7 @@ export default function PitchDoctorModal({
           slides,
           theme,
         },
+        includeAiFixes: withAi,
       });
       setAuditData(result);
     } catch (err) {
@@ -56,7 +59,7 @@ export default function PitchDoctorModal({
 
   useEffect(() => {
     if (open) {
-      runAudit();
+      runAudit(includeAiFixes);
     }
   }, [open]);
 
@@ -92,6 +95,11 @@ export default function PitchDoctorModal({
                 <Badge variant="outline" className={badgeColor}>
                   {score >= 80 ? "Presentation Ready" : "Needs Polish"}
                 </Badge>
+                {auditData?.aiPowered && (
+                  <Badge variant="outline" className="bg-orange-500/10 text-orange-300 border-orange-500/30">
+                    AI-Powered
+                  </Badge>
+                )}
               </DialogTitle>
               <DialogDescription className="text-xs text-zinc-400">
                 Autonomous heuristic & persona evaluation of pacing, density, and design
@@ -99,16 +107,37 @@ export default function PitchDoctorModal({
             </div>
           </div>
 
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={loading}
-            onClick={runAudit}
-            className="text-zinc-400 hover:text-white hover:bg-zinc-800 text-xs gap-1.5"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            Re-Audit
-          </Button>
+          <div className="flex items-center gap-1.5 pr-6">
+            <Button
+              variant={includeAiFixes ? "default" : "outline"}
+              size="sm"
+              disabled={loading}
+              onClick={() => {
+                const next = !includeAiFixes;
+                setIncludeAiFixes(next);
+                runAudit(next);
+              }}
+              className={`text-xs gap-1.5 ${
+                includeAiFixes
+                  ? "bg-orange-600 hover:bg-orange-500 text-white"
+                  : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Deep AI Audit
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={loading}
+              onClick={() => runAudit(includeAiFixes)}
+              className="text-zinc-400 hover:text-white hover:bg-zinc-800 text-xs gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              Re-Audit
+            </Button>
+          </div>
         </div>
 
         {/* Content Body */}

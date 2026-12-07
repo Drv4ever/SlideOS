@@ -13,6 +13,8 @@ import {
 } from "../utils/designedLayouts";
 import { remixDeck, remixSlide } from "../utils/remix";
 import { generateSlideImage } from "../utils/imageGen";
+import { getPresentationById, updatePresentation } from "../services/presentationService";
+import { getAuthHeaders } from "../services/providerService";
 import { useUndoHistory } from "../hooks/useUndoHistory";
 import { useAutosave } from "../hooks/useAutosave";
 import { toast } from "sonner";
@@ -209,82 +211,263 @@ export default function PresentationView() {
   const [agentSidebarOpen, setAgentSidebarOpen] = useState(false);
   const [pitchDoctorOpen, setPitchDoctorOpen] = useState(false);
   const [customModelOpen, setCustomModelOpen] = useState(false);
+  const [copilotThreads, setCopilotThreads] = useState(state?.copilotThreads || null);
+  const threadsSaveTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (!presentationId || state?.copilotThreads) return;
+    let cancelled = false;
+    getPresentationById(presentationId)
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.data?.copilotThreads) && res.data.copilotThreads.length > 0) {
+          setCopilotThreads(res.data.copilotThreads);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [presentationId, state?.copilotThreads]);
+
+  const handleCopilotThreadsChange = useCallback(
+    (nextThreads) => {
+      setCopilotThreads(nextThreads);
+      if (!presentationId) return;
+      if (threadsSaveTimerRef.current) clearTimeout(threadsSaveTimerRef.current);
+      threadsSaveTimerRef.current = setTimeout(() => {
+        updatePresentation(presentationId, { copilotThreads: nextThreads }).catch(() => {});
+      }, 600);
+    },
+    [presentationId]
+  );
+
+  const applyThemeFromAgent = useCallback(
+    (params) => {
+      const catalogTheme = params.themeId ? CURATED_LOOKUP[params.themeId] : null;
+      if (params.themeId && catalogTheme) {
+        setThemeIdState(params.themeId);
+      }
+      setDesignTheme((prev) => ({
+        ...prev,
+        ...(catalogTheme?.colors || {}),
+        ...(params.primary ? { primary: params.primary } : {}),
+        ...(params.accent ? { accent: params.accent } : {}),
+        ...(params.background ? { background: params.background } : {}),
+        ...(params.text ? { text: params.text, textMuted: `${params.text}B3` } : {}),
+        ...(catalogTheme?.fontFamily?.heading ? { headingFont: catalogTheme.fontFamily.heading } : {}),
+        ...(catalogTheme?.fontFamily?.body ? { bodyFont: catalogTheme.fontFamily.body } : {}),
+        ...(params.headingFont ? { headingFont: params.headingFont } : {}),
+        ...(params.bodyFont ? { bodyFont: params.bodyFont } : {}),
+      }));
+    },
+    []
+  );
+
+  const refreshSlideVisualFromAgent = useCallback(async ({ slideIndex, imageKeyword, mode = "stock", prompt = "" }) => {
+    const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+    let imageObj = null;
+
+    if (mode !== "ai") {
+      try {
+        const res = await fetch(`${apiBase}/generate/images`, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            slides: [{ imageKeyword: imageKeyword || "presentation" }],
+            imageStrategy: "stock",
+          }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          imageObj = json?.data?.slides?.[0]?.image || null;
+        }
+      } catch {
+        // Fall through to Pollinations
+      }
+    }
+
+    if (!imageObj) {
+      const url = await generateSlideImage(prompt || imageKeyword || "Clean modern editorial visual", {
+        seed: Math.floor(Math.random() * 100000),
+      });
+      imageObj = { url, thumb: url, alt: imageKeyword || "AI generated visual" };
+    }
+
+    setSlides((prev) =>
+      prev.map((s, i) => {
+        if (i !== slideIndex) return s;
+        const elements = Array.isArray(s.elements) ? s.elements : [];
+        if (elements.some((el) => el.type === "image" && el.zIndex !== 0)) {
+          return {
+            ...s,
+            imageKeyword: imageKeyword || s.imageKeyword,
+            image: imageObj,
+            elements: elements.map((el) =>
+              el.type === "image" && el.zIndex !== 0 ? { ...el, src: imageObj.url } : el
+            ),
+          };
+        }
+        return {
+          ...s,
+          imageKeyword: imageKeyword || s.imageKeyword,
+          image: imageObj,
+        };
+      })
+    );
+  }, [setSlides]);
 
   const handleApplyAgentActions = useCallback((actions) => {
     if (!Array.isArray(actions) || actions.length === 0) return;
 
-    let didMutate = false;
+    const slideActions = new Set([
+      "change_layout",
+      "update_slide",
+      "insert_slide",
+      "delete_slide",
+      "reorder_slide",
+      "set_column_titles",
+      "batch_update_slides",
+      "update_theme",
+    ]);
 
-    setSlides((prevSlides) => {
-      let nextSlides = [...prevSlides];
+    const hasSlideMutation = actions.some((a) => slideActions.has(a?.type));
+    const notesPatches = [];
+    const imageJobs = [];
 
-      actions.forEach((action) => {
-        const { type, params } = action;
-        if (!params) return;
+    actions.forEach((action) => {
+      const { type, params } = action || {};
+      if (!params) return;
 
-        if (type === "change_layout" && typeof params.slideIndex === "number") {
-          const idx = params.slideIndex;
-          if (nextSlides[idx]) {
-            nextSlides[idx] = {
-              ...nextSlides[idx],
-              layout: params.layout,
-              layoutPattern: params.layout,
-            };
-            didMutate = true;
+      if (type === "generate_speaker_notes" && typeof params.slideIndex === "number") {
+        notesPatches.push({ slideIndex: params.slideIndex, notes: params.notes || "" });
+      } else if (type === "generate_all_speaker_notes" && Array.isArray(params.notesByIndex)) {
+        params.notesByIndex.forEach((entry) => {
+          if (typeof entry?.slideIndex === "number") {
+            notesPatches.push({ slideIndex: entry.slideIndex, notes: entry.notes || "" });
           }
-        } else if (type === "update_slide" && typeof params.slideIndex === "number") {
-          const idx = params.slideIndex;
-          if (nextSlides[idx]) {
-            nextSlides[idx] = {
-              ...nextSlides[idx],
-              heading: params.heading !== undefined ? params.heading : nextSlides[idx].heading,
-              content: Array.isArray(params.content) ? params.content : nextSlides[idx].content,
-              imageKeyword: params.imageKeyword || nextSlides[idx].imageKeyword,
-            };
-            didMutate = true;
+        });
+      } else if (type === "batch_update_slides" && Array.isArray(params.updates)) {
+        params.updates.forEach((u) => {
+          if (typeof u?.slideIndex === "number" && u.speakerNotes !== undefined) {
+            notesPatches.push({ slideIndex: u.slideIndex, notes: u.speakerNotes });
           }
-        } else if (type === "insert_slide" && typeof params.index === "number") {
-          const insertIdx = Math.max(0, Math.min(nextSlides.length, params.index));
-          const newSlide = {
-            id: `slide-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            heading: params.heading || "New Slide",
-            content: Array.isArray(params.content) ? params.content : ["Key point"],
-            layout: params.layout || "content-only",
-            imageKeyword: params.imageKeyword || "",
-          };
-          nextSlides.splice(insertIdx, 0, newSlide);
-          didMutate = true;
-        } else if (type === "delete_slide" && typeof params.slideIndex === "number") {
-          const delIdx = params.slideIndex;
-          if (nextSlides.length > 1 && nextSlides[delIdx]) {
-            nextSlides.splice(delIdx, 1);
-            didMutate = true;
-          }
-        } else if (type === "reorder_slide" && typeof params.fromIndex === "number" && typeof params.toIndex === "number") {
-          const { fromIndex, toIndex } = params;
-          if (nextSlides[fromIndex] && toIndex >= 0 && toIndex < nextSlides.length) {
-            const [moved] = nextSlides.splice(fromIndex, 1);
-            nextSlides.splice(toIndex, 0, moved);
-            didMutate = true;
-          }
-        } else if (type === "generate_speaker_notes" && typeof params.slideIndex === "number") {
-          const idx = params.slideIndex;
-          setSlideNotes((prevNotes) => {
-            const nextNotes = [...prevNotes];
-            nextNotes[idx] = params.notes;
-            return nextNotes;
-          });
-          didMutate = true;
-        }
-      });
-
-      return nextSlides;
+        });
+      } else if (type === "update_theme") {
+        applyThemeFromAgent(params);
+      } else if (type === "regenerate_image" && typeof params.slideIndex === "number") {
+        imageJobs.push(params);
+      }
     });
 
-    if (didMutate) {
+    if (notesPatches.length > 0) {
+      setSlideNotes((prevNotes) => {
+        const nextNotes = [...prevNotes];
+        notesPatches.forEach(({ slideIndex, notes }) => {
+          nextNotes[slideIndex] = notes;
+        });
+        return nextNotes;
+      });
+    }
+
+    if (hasSlideMutation) {
+      setSlides((prevSlides) => {
+        let nextSlides = [...prevSlides];
+
+        actions.forEach((action) => {
+          const { type, params } = action || {};
+          if (!params) return;
+
+          if (type === "change_layout" && typeof params.slideIndex === "number") {
+            const idx = params.slideIndex;
+            if (nextSlides[idx]) {
+              nextSlides[idx] = {
+                ...nextSlides[idx],
+                layout: params.layout,
+                layoutPattern: params.layout,
+              };
+            }
+          } else if (type === "update_slide" && typeof params.slideIndex === "number") {
+            const idx = params.slideIndex;
+            if (nextSlides[idx]) {
+              nextSlides[idx] = {
+                ...nextSlides[idx],
+                heading: params.heading !== undefined ? params.heading : nextSlides[idx].heading,
+                content: Array.isArray(params.content) ? params.content : nextSlides[idx].content,
+                imageKeyword: params.imageKeyword || nextSlides[idx].imageKeyword,
+                leftTitle: params.leftTitle !== undefined ? params.leftTitle : nextSlides[idx].leftTitle,
+                rightTitle: params.rightTitle !== undefined ? params.rightTitle : nextSlides[idx].rightTitle,
+              };
+            }
+          } else if (type === "set_column_titles" && typeof params.slideIndex === "number") {
+            const idx = params.slideIndex;
+            if (nextSlides[idx]) {
+              nextSlides[idx] = {
+                ...nextSlides[idx],
+                leftTitle: params.leftTitle,
+                rightTitle: params.rightTitle,
+              };
+            }
+          } else if (type === "batch_update_slides" && Array.isArray(params.updates)) {
+            params.updates.forEach((u) => {
+              const idx = u?.slideIndex;
+              if (typeof idx !== "number" || !nextSlides[idx]) return;
+              nextSlides[idx] = {
+                ...nextSlides[idx],
+                ...(u.heading !== undefined ? { heading: u.heading } : {}),
+                ...(Array.isArray(u.content) ? { content: u.content } : {}),
+                ...(u.layout ? { layout: u.layout, layoutPattern: u.layout } : {}),
+                ...(u.imageKeyword ? { imageKeyword: u.imageKeyword } : {}),
+                ...(u.leftTitle !== undefined ? { leftTitle: u.leftTitle } : {}),
+                ...(u.rightTitle !== undefined ? { rightTitle: u.rightTitle } : {}),
+              };
+            });
+          } else if (type === "insert_slide" && typeof params.index === "number") {
+            const insertIdx = Math.max(0, Math.min(nextSlides.length, params.index));
+            const newSlide = {
+              id: `slide-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              heading: params.heading || "New Slide",
+              content: Array.isArray(params.content) ? params.content : ["Key point"],
+              layout: params.layout || "content-only",
+              imageKeyword: params.imageKeyword || "",
+              ...(params.leftTitle ? { leftTitle: params.leftTitle } : {}),
+              ...(params.rightTitle ? { rightTitle: params.rightTitle } : {}),
+            };
+            nextSlides.splice(insertIdx, 0, newSlide);
+          } else if (type === "delete_slide" && typeof params.slideIndex === "number") {
+            const delIdx = params.slideIndex;
+            if (nextSlides.length > 1 && nextSlides[delIdx]) {
+              nextSlides.splice(delIdx, 1);
+            }
+          } else if (type === "reorder_slide" && typeof params.fromIndex === "number" && typeof params.toIndex === "number") {
+            const { fromIndex, toIndex } = params;
+            if (nextSlides[fromIndex] && toIndex >= 0 && toIndex < nextSlides.length) {
+              const [moved] = nextSlides.splice(fromIndex, 1);
+              nextSlides.splice(toIndex, 0, moved);
+            }
+          } else if (type === "update_theme" && params.applyAll !== false) {
+            const catalogTheme = params.themeId ? CURATED_LOOKUP[params.themeId] : null;
+            const bgValue = params.background || catalogTheme?.colors?.background;
+            if (bgValue) {
+              nextSlides = nextSlides.map((s) => ({
+                ...s,
+                background: { type: "color", value: bgValue },
+              }));
+            }
+          }
+        });
+
+        return nextSlides;
+      });
+    }
+
+    imageJobs.forEach((job) => {
+      refreshSlideVisualFromAgent(job).catch(() => {});
+    });
+
+    if (hasSlideMutation || notesPatches.length > 0 || imageJobs.length > 0) {
       toast.success("Copilot applied edits — Press Ctrl+Z to undo anytime");
     }
-  }, [setSlides, setSlideNotes]);
+  }, [setSlides, setSlideNotes, applyThemeFromAgent, refreshSlideVisualFromAgent]);
 
   const activeSlide = slides[activeIndex];
 
@@ -1578,6 +1761,9 @@ export default function PresentationView() {
       activeIndex={activeIndex}
       theme={designTheme}
       presentationTitle={presentationTitle}
+      presentationId={presentationId}
+      initialThreads={copilotThreads}
+      onThreadsChange={handleCopilotThreadsChange}
       onApplyActions={handleApplyAgentActions}
       onOpenPitchDoctor={() => setPitchDoctorOpen(true)}
       onOpenSettings={() => setCustomModelOpen(true)}

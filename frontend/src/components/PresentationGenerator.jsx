@@ -18,6 +18,7 @@ import {
   Eye,
   FileText,
   X,
+  Cpu,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from './ui/button';
@@ -29,6 +30,11 @@ import { DECK_TEMPLATES, templateToDeck } from '../utils/deckTemplates';
 import { ThemePreviewDialog } from './ThemePreviewDialog';
 import { extractPdfPayload } from '../utils/pdfProcessor';
 import { analyzePdfAttachment } from '../services/pdfService';
+import CustomModelDialog from './agent/CustomModelDialog';
+import {
+  formatActiveEngineLabel,
+  generatePresentationWithActiveEngine,
+} from '../services/providerService';
 
 export function PresentationGenerator({ onThemeChange }) {
   const navigate = useNavigate();
@@ -46,6 +52,14 @@ export function PresentationGenerator({ onThemeChange }) {
   const [isParsingPdf, setIsParsingPdf] = useState(false);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
   const [previewThemeModal, setPreviewThemeModal] = useState({ isOpen: false, themeId: 'cornflower' });
+  const [engineDialogOpen, setEngineDialogOpen] = useState(false);
+  const [activeEngine, setActiveEngine] = useState(() => formatActiveEngineLabel());
+
+  useEffect(() => {
+    const onModelChanged = () => setActiveEngine(formatActiveEngineLabel());
+    window.addEventListener("slideos-model-config-changed", onModelChanged);
+    return () => window.removeEventListener("slideos-model-config-changed", onModelChanged);
+  }, []);
 
   
   // Controls which dashboard layout is displayed:
@@ -270,13 +284,8 @@ export function PresentationGenerator({ onThemeChange }) {
         attachedPdf ? 'Synthesizing slides & mimicking visuals...' : 'Generating presentation...'
       );
 
-      const res = await fetch(`${API_BASE_URL}/generate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { "Authorization": `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
+      const { ok, status, data } = await generatePresentationWithActiveEngine(
+        {
           prompt,
           slides: Number(slides),
           textAmount,
@@ -285,11 +294,16 @@ export function PresentationGenerator({ onThemeChange }) {
           scenario,
           theme: currentTheme || selectedTheme,
           ...(pdfContext ? { pdfContext, imageStrategy: 'mimic' } : {}),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (res.status === 401) {
+        },
+        {
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+          },
+        }
+      );
+      if (!ok) {
+        if (status === 401) {
           localStorage.removeItem("token");
           localStorage.removeItem("user");
         }
@@ -579,6 +593,16 @@ export function PresentationGenerator({ onThemeChange }) {
               >
                 <LayoutTemplate className="w-3.5 h-3.5" />
                 <span>Templates</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setEngineDialogOpen(true)}
+                title="Configure AI Engine (Antigravity, Codex, Claude, Ollama, Groq)"
+                className="p-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground bg-sidebar-accent hover:bg-sidebar-accent/80 border-border/50"
+              >
+                <Cpu className="w-3.5 h-3.5 text-orange-500" />
+                <span>AI: {activeEngine.label}</span>
               </button>
             </div>
 
@@ -1020,6 +1044,12 @@ export function PresentationGenerator({ onThemeChange }) {
           handleThemeChange(th.id);
         }}
         showSlideScope={false}
+      />
+
+      <CustomModelDialog
+        open={engineDialogOpen}
+        onOpenChange={setEngineDialogOpen}
+        onSaved={() => setActiveEngine(formatActiveEngineLabel())}
       />
     </div>
   );

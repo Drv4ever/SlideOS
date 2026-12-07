@@ -13,6 +13,13 @@ function hasPdfContent(pdfContext) {
   return false;
 }
 
+function hasImageAttachments(images) {
+  return (
+    Array.isArray(images) &&
+    images.some((img) => img && typeof img.dataUrl === "string" && img.dataUrl.startsWith("data:image/"))
+  );
+}
+
 export const validateGenerateInput = (data) => {
    if (!data) {
      return "Request body is missing";
@@ -25,10 +32,11 @@ export const validateGenerateInput = (data) => {
      theme,
      pdfContext,
      imageStrategy,
+     images,
    } = data;
  
-   // Prompt validation (optional when valid PDF context is supplied)
-   if ((!prompt || prompt.trim() === "") && !hasPdfContent(pdfContext)) {
+   // Prompt validation (optional when valid PDF context or images are supplied)
+   if ((!prompt || prompt.trim() === "") && !hasPdfContent(pdfContext) && !hasImageAttachments(images)) {
      return "Prompt is required";
    }
 

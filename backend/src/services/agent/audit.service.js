@@ -1,10 +1,12 @@
+import { invokeLLM } from "../llm/llmRouter.service.js";
+import { SLIDEOS_LAYOUTS } from "./agentTools.js";
+
 /**
  * Deck Auditor & "Pitch Doctor" Service
- * 
+ *
  * Analyzes presentation structure, narrative rhythm, layout diversity,
  * and text density. Generates a composite score (0-100) and actionable 1-click fixes.
  */
-
 export function auditDeckStructure(deck = {}) {
   const slides = Array.isArray(deck.slides) ? deck.slides : [];
   const total = slides.length;
@@ -91,7 +93,6 @@ export function auditDeckStructure(deck = {}) {
   // Recommended 1-Click Fixes
   const recommendedFixes = [];
 
-  // Fix 1: Diversify Layouts
   if (repetitiveLayouts || visualScore < 75) {
     const targetIdx = slides.findIndex(
       (s, idx) => idx > 0 && idx < total - 1 && (s.layout === "content-only" || s.layout === "bullets-image")
@@ -111,7 +112,6 @@ export function auditDeckStructure(deck = {}) {
     }
   }
 
-  // Fix 2: Convert to Action Titles
   const passiveIndex = slides.findIndex(
     (s) => s.heading && !s.heading.includes(":") && s.heading.split(" ").length <= 2
   );
@@ -133,7 +133,6 @@ export function auditDeckStructure(deck = {}) {
     });
   }
 
-  // Fix 3: Generate Missing Speaker Notes
   const missingNotesIndex = slides.findIndex((s) => !s.speakerNotes || s.speakerNotes.trim() === "");
   if (missingNotesIndex !== -1) {
     recommendedFixes.push({
@@ -161,4 +160,93 @@ export function auditDeckStructure(deck = {}) {
     personas,
     recommendedFixes,
   };
+}
+
+/**
+ * Optionally enrich heuristic deck audit with LLM-generated persona critiques
+ * and context-aware 1-click SlideOS actions.
+ */
+export async function auditDeckWithAI({
+  deck = {},
+  customModelConfig = null,
+  includeAiFixes = false,
+  allowLocalCli = null,
+  signal = null,
+} = {}) {
+  const baseline = auditDeckStructure(deck);
+  const slides = Array.isArray(deck.slides) ? deck.slides : [];
+
+  if (!includeAiFixes || slides.length === 0) {
+    return baseline;
+  }
+
+  const compactSlides = slides
+    .map((s, idx) => `Slide ${idx + 1} (index ${idx}, layout=${s.layout || "content-only"}): "${s.heading || "Untitled"}" | bullets=${JSON.stringify(s.content || [])}`)
+    .join("\n");
+
+  const systemPrompt = `You are Pitch Doctor, an executive presentation reviewer.
+Analyze the deck and return STRICT JSON ONLY:
+{
+  "feedback": ["2-4 concise, specific diagnostic observations"],
+  "personas": {
+    "investor": "2-sentence VC investor critique referencing specific slides",
+    "executive": "2-sentence C-suite executive critique referencing specific slides"
+  },
+  "recommendedFixes": [
+    {
+      "id": "unique_fix_id",
+      "title": "Short fix title",
+      "description": "What this 1-click fix improves",
+      "actions": [
+        {
+          "type": "update_slide" | "change_layout" | "set_column_titles" | "generate_speaker_notes",
+          "params": { ... }
+        }
+      ]
+    }
+  ]
+}
+Allowed layouts: ${SLIDEOS_LAYOUTS.join(", ")}.
+Always use 0-based slideIndex within 0..${slides.length - 1}.`;
+
+  try {
+    const result = await invokeLLM({
+      providerConfig: customModelConfig,
+      systemPrompt,
+      messages: [{ role: "user", content: `Deck Title: ${deck.title || "Untitled"}\n\n${compactSlides}` }],
+      temperature: 0.3,
+      jsonMode: true,
+      signal,
+      allowLocalCli,
+    });
+
+    const clean = String(result?.content || "").replace(/```json|```/gi, "").trim();
+    const first = clean.indexOf("{");
+    const last = clean.lastIndexOf("}");
+    const parsed = JSON.parse(first !== -1 && last > first ? clean.slice(first, last + 1) : clean);
+
+    const validFixes = Array.isArray(parsed.recommendedFixes)
+      ? parsed.recommendedFixes.filter((f) => f && f.title && Array.isArray(f.actions) && f.actions.length > 0)
+      : [];
+
+    return {
+      ...baseline,
+      aiPowered: true,
+      provider: result.provider,
+      model: result.model,
+      feedback: Array.isArray(parsed.feedback) && parsed.feedback.length ? parsed.feedback : baseline.feedback,
+      personas: {
+        investor: parsed.personas?.investor || baseline.personas.investor,
+        executive: parsed.personas?.executive || baseline.personas.executive,
+      },
+      recommendedFixes: validFixes.length > 0 ? validFixes : baseline.recommendedFixes,
+    };
+  } catch (err) {
+    console.warn("Deep AI audit fell back to heuristics:", err.message);
+    return {
+      ...baseline,
+      aiPowered: false,
+      aiFallbackReason: err.message,
+    };
+  }
 }
