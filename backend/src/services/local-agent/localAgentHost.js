@@ -132,7 +132,8 @@ export class LocalAgentHost {
     });
 
     try {
-      if (usesAcpProtocol(agent)) {
+      const useAcp = usesAcpProtocol(agent) && !(agent === "opencode" && process.platform === "win32");
+      if (useAcp) {
         const res = await runAcpAgent({
           command: LOCAL_AGENT_COMMANDS[agent],
           cwd: os.tmpdir(),

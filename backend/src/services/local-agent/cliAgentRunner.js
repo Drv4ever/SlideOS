@@ -4,7 +4,7 @@ import fs from "fs/promises";
 import os from "os";
 import path from "path";
 import { clipText } from "./contracts.js";
-import { killChildProcessTree, resolveAgentExecutable } from "./processUtils.js";
+import { buildAgentChildEnv, killChildProcessTree, resolveAgentExecutable } from "./processUtils.js";
 
 const DEFAULT_CLI_TIMEOUT_MS = 180_000;
 const ERROR_TEXT_MAX = 500;
@@ -137,6 +137,128 @@ export function buildCodexAgentArgs({
   }
   args.push("-");
   return args;
+}
+
+/**
+ * Build OpenCode CLI args (`opencode run --pure --format json`) and strict MCP-only config
+ * used on Windows where `opencode acp` `session/new` stalls.
+ */
+export function buildOpencodeConfigContent({
+  mcpServerPath,
+  sessionUrl,
+  sessionToken,
+}) {
+  return JSON.stringify({
+    $schema: "https://opencode.ai/config.json",
+    permission: {
+      edit: "deny",
+      bash: "deny",
+      webfetch: "deny",
+    },
+    mcp: {
+      slideos: {
+        type: "local",
+        enabled: true,
+        command: [process.execPath, mcpServerPath],
+        environment: {
+          SLIDEOS_SESSION_URL: sessionUrl,
+          SLIDEOS_SESSION_TOKEN: sessionToken,
+        },
+      },
+    },
+  });
+}
+
+export function buildOpencodeAgentArgs({
+  model = null,
+  effort = null,
+  resume = null,
+  imagePaths = [],
+  promptText = "",
+  promptFilePath = null,
+}) {
+  const args = ["run", "--pure", "--print-logs", "--log-level", "ERROR", "--format", "json"];
+  if (resume) {
+    args.push("--session", resume);
+  }
+  if (model && model !== "default") {
+    args.push("--model", model);
+  }
+  if (effort && effort !== "default") {
+    args.push("--variant", effort);
+  }
+  for (const imgPath of imagePaths || []) {
+    args.push("-f", imgPath);
+  }
+  if (promptFilePath) {
+    args.push("-f", promptFilePath, "Follow every instruction in the attached prompt file literally.");
+  } else {
+    args.push(promptText);
+  }
+  return args;
+}
+
+/**
+ * Translate one NDJSON line from `opencode run --format json` into `LocalAgentEvent`s.
+ */
+export function parseOpencodeEventLine(line, state = {}) {
+  let ev;
+  try {
+    ev = JSON.parse(line);
+  } catch {
+    return [];
+  }
+  if (!ev || typeof ev !== "object") return [];
+
+  const out = [];
+  if (!state.sessionEmitted && typeof ev.sessionID === "string" && ev.sessionID) {
+    state.sessionEmitted = true;
+    out.push({ type: "session", id: ev.sessionID });
+  }
+
+  if (ev.type === "error") {
+    const msg =
+      ev.error?.data?.message ||
+      ev.error?.message ||
+      ev.message ||
+      "OpenCode stopped with an error.";
+    out.push({ type: "done", ok: false, error: clipText(String(msg), ERROR_TEXT_MAX) });
+    return out;
+  }
+
+  const part = ev.part;
+  if (ev.type === "text" && typeof part?.text === "string" && part.text.trim()) {
+    out.push({ type: "text", text: part.text });
+  } else if (ev.type === "tool_use" && part && typeof part === "object") {
+    const id = String(part.callID || part.id || "");
+    const rawTool = String(part.tool || "");
+    const cleanName = rawTool
+      .replace(/^mcp__slideos__/, "")
+      .replace(/^slideos_(?=slideos_)/, "");
+    const toolState = part.state || {};
+    if (id && cleanName) {
+      if (!state.seenTools?.has(id)) {
+        state.seenTools?.add(id);
+        const action = summarizeCliToolAction(toolState.input);
+        out.push({ type: "tool", id, name: cleanName, ...(action ? { action } : {}) });
+      }
+      if (toolState.status === "completed" || toolState.status === "error") {
+        const ok = toolState.status === "completed";
+        out.push({
+          type: "tool-result",
+          id,
+          ok,
+          ...(!ok
+            ? { error: clipText(String(toolState.error || "The tool call failed."), ERROR_TEXT_MAX) }
+            : {}),
+        });
+      }
+    }
+  } else if (ev.type === "step_finish" && ev.part?.reason === "stop") {
+    out.push({ type: "done", ok: true });
+  }
+
+  return out;
 }
 
 function extractResultText(content) {
@@ -335,6 +457,12 @@ export async function runCliAgent({
     const writtenImages = await writeAttachmentImages(tempDir, attachments);
     const hasImages = writtenImages.length > 0;
 
+    let promptFilePath = null;
+    if (agent === "opencode" && prompt.length > 12_000) {
+      promptFilePath = path.join(tempDir, "prompt.txt");
+      await fs.writeFile(promptFilePath, prompt, "utf8");
+    }
+
     const args =
       agent === "claude"
         ? buildClaudeAgentArgs({
@@ -346,44 +474,67 @@ export async function runCliAgent({
             resume,
             hasImages,
           })
-        : buildCodexAgentArgs({
-            mcpServerPath,
-            sessionUrl,
-            sessionToken,
-            model,
-            effort,
-            resume,
-            imagePaths: writtenImages.map((w) => w.filePath),
-          });
+        : agent === "opencode"
+          ? buildOpencodeAgentArgs({
+              model,
+              effort,
+              resume,
+              imagePaths: writtenImages.map((w) => w.filePath),
+              promptText: prompt,
+              promptFilePath,
+            })
+          : buildCodexAgentArgs({
+              mcpServerPath,
+              sessionUrl,
+              sessionToken,
+              model,
+              effort,
+              resume,
+              imagePaths: writtenImages.map((w) => w.filePath),
+            });
 
     const stdinPayload =
-      agent === "claude" && hasImages
-        ? JSON.stringify({
-            type: "user",
-            message: {
-              role: "user",
-              content: [
-                ...writtenImages.map((img) => ({
-                  type: "image",
-                  source: {
-                    type: "base64",
-                    media_type: img.mediaType,
-                    data: img.base64Data,
-                  },
-                })),
-                { type: "text", text: prompt },
-              ],
-            },
-          })
-        : prompt;
+      agent === "opencode"
+        ? null
+        : agent === "claude" && hasImages
+          ? JSON.stringify({
+              type: "user",
+              message: {
+                role: "user",
+                content: [
+                  ...writtenImages.map((img) => ({
+                    type: "image",
+                    source: {
+                      type: "base64",
+                      media_type: img.mediaType,
+                      data: img.base64Data,
+                    },
+                  })),
+                  { type: "text", text: prompt },
+                ],
+              },
+            })
+          : prompt;
+
+    const childEnv =
+      agent === "opencode"
+        ? {
+            ...buildAgentChildEnv(),
+            OPENCODE_CONFIG_CONTENT: buildOpencodeConfigContent({
+              mcpServerPath,
+              sessionUrl,
+              sessionToken,
+            }),
+          }
+        : buildAgentChildEnv();
 
     await new Promise((resolve) => {
       const child = spawn(resolved.execPath, [...(resolved.prefixArgs || []), ...args], {
         cwd: tempDir,
-        env: process.env,
+        env: childEnv,
         shell: false,
         windowsHide: true,
-        stdio: ["pipe", "pipe", "pipe"],
+        stdio: [stdinPayload === null ? "ignore" : "pipe", "pipe", "pipe"],
       });
 
       let lineBuffer = "";
@@ -422,17 +573,25 @@ export async function runCliAgent({
         signal.addEventListener("abort", onAbort, { once: true });
       }
 
+      const agentDisplay = agent === "claude" ? "Claude" : agent === "opencode" ? "OpenCode" : "Codex";
+      const opencodeState = { sessionEmitted: false, seenTools: new Set() };
+
       const timer = setTimeout(() => {
         killChildProcessTree(child);
         finish({
           type: "done",
           ok: false,
-          error: `${agent === "claude" ? "Claude" : "Codex"} timed out after ${Math.round(timeoutMs / 1000)}s.`,
+          error: `${agentDisplay} timed out after ${Math.round(timeoutMs / 1000)}s.`,
         });
       }, timeoutMs);
 
       const processLine = (line) => {
-        const events = agent === "claude" ? parseClaudeEventLine(line) : parseCodexEventLine(line);
+        const events =
+          agent === "claude"
+            ? parseClaudeEventLine(line)
+            : agent === "opencode"
+              ? parseOpencodeEventLine(line, opencodeState)
+              : parseCodexEventLine(line);
         for (const ev of events) {
           emit(ev);
         }
@@ -481,8 +640,10 @@ export async function runCliAgent({
         });
       });
 
-      child.stdin?.write(stdinPayload);
-      child.stdin?.end();
+      if (stdinPayload !== null) {
+        child.stdin?.write(stdinPayload);
+        child.stdin?.end();
+      }
     });
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});

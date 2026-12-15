@@ -70,92 +70,167 @@ async function resolveTarget() {
   };
 }
 
+let inFlightList = null;
+
+async function fetchWithTimeout(url, options = {}, externalSignal = null, timeoutMs = 25_000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timer);
+      throw new DOMException("Aborted", "AbortError");
+    }
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
 /**
  * Fetch installed local agents (`claude`, `codex`, `antigravity`, `opencode`),
  * their sign-in status, and their discovered models + reasoning efforts.
  */
 export async function listLocalAgents(signal, { force = false } = {}) {
-  const query = force ? "?refresh=1" : "";
-  const bridge = getBridgeConfig();
+  if (!force && inFlightList && !signal) {
+    return inFlightList;
+  }
 
-  if (isLocalApiBase()) {
-    try {
-      const res = await fetch(`${API_BASE_URL}/local-agent${query}`, {
-        headers: getAuthHeaders(),
-        ...(signal ? { signal } : {}),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.enabled) {
-          return { ...data, viaBridge: false, bridge: { url: bridge.url, online: false } };
+  const run = (async () => {
+    const query = force ? "?refresh=1" : "";
+    const bridge = getBridgeConfig();
+    let backendReachable = false;
+    let backendError = null;
+
+    if (isLocalApiBase()) {
+      try {
+        const res = await fetchWithTimeout(
+          `${API_BASE_URL}/local-agent${query}`,
+          { headers: getAuthHeaders() },
+          signal,
+          25_000
+        );
+        if (res.ok) {
+          const data = await res.json();
+          backendReachable = true;
+          if (data?.enabled) {
+            return {
+              ...data,
+              viaBridge: false,
+              needsBridge: false,
+              backendOffline: false,
+              error: null,
+              bridge: { url: bridge.url, online: false },
+            };
+          }
+        } else {
+          backendError =
+            res.status === 404
+              ? "SlideOS backend returned 404 for /api/local-agent — restart the backend server to load local-agent routes."
+              : `SlideOS backend returned HTTP ${res.status} for /api/local-agent.`;
         }
+      } catch (err) {
+        if (err?.name === "AbortError" && signal?.aborted) throw err;
+        backendError =
+          err?.name === "AbortError"
+            ? `Local assistant scan timed out waiting for ${API_BASE_URL}.`
+            : `Cannot reach SlideOS backend at ${API_BASE_URL}. Make sure the backend server is running.`;
       }
-    } catch (err) {
-      if (err?.name === "AbortError") throw err;
     }
-  }
 
-  const health = await probeBridgeHealth(bridge.url);
-  if (!health.online) {
-    return {
-      enabled: false,
-      agents: [],
-      viaBridge: false,
-      needsBridge: !isLocalApiBase(),
-      bridge: {
-        url: bridge.url,
-        online: false,
-        requiresToken: health.requiresToken,
-        authError: null,
-      },
-    };
-  }
-
-  try {
-    const res = await fetch(`${bridge.url}/v1/local-agent${query}`, {
-      headers: getBridgeHeaders(bridge),
-      ...(signal ? { signal } : {}),
-    });
-    if (res.status === 401) {
+    const health = await probeBridgeHealth(bridge.url);
+    if (!health.online) {
       return {
         enabled: false,
         agents: [],
-        viaBridge: true,
-        needsBridge: true,
+        viaBridge: false,
+        needsBridge: !isLocalApiBase() || !backendReachable,
+        backendOffline: isLocalApiBase() && !backendReachable,
+        error:
+          backendError ||
+          (isLocalApiBase()
+            ? "Local assistant host is offline. Start your SlideOS backend or run slideos-bridge on port 11435."
+            : `Local bridge (${bridge.url}) is offline. Run \`node bridge/server.js\` on your PC.`),
         bridge: {
           url: bridge.url,
-          online: true,
-          requiresToken: true,
-          authError: "Pairing token required",
+          online: false,
+          requiresToken: health.requiresToken,
+          authError: null,
         },
       };
     }
-    if (!res.ok) {
+
+    try {
+      const res = await fetchWithTimeout(
+        `${bridge.url}/v1/local-agent${query}`,
+        { headers: getBridgeHeaders(bridge) },
+        signal,
+        25_000
+      );
+      if (res.status === 401) {
+        return {
+          enabled: false,
+          agents: [],
+          viaBridge: true,
+          needsBridge: true,
+          backendOffline: false,
+          error: "Local PC bridge requires a valid pairing token.",
+          bridge: {
+            url: bridge.url,
+            online: true,
+            requiresToken: true,
+            authError: "Pairing token required",
+          },
+        };
+      }
+      if (!res.ok) {
+        return {
+          enabled: false,
+          agents: [],
+          viaBridge: true,
+          needsBridge: true,
+          backendOffline: false,
+          error: `Local bridge returned HTTP ${res.status}.`,
+          bridge: { url: bridge.url, online: true, requiresToken: health.requiresToken, authError: null },
+        };
+      }
+      const data = await res.json();
+      return {
+        ...data,
+        viaBridge: true,
+        needsBridge: false,
+        backendOffline: false,
+        error: null,
+        bridge: { url: bridge.url, online: true, requiresToken: health.requiresToken, authError: null },
+      };
+    } catch (err) {
+      if (err?.name === "AbortError" && signal?.aborted) throw err;
       return {
         enabled: false,
         agents: [],
-        viaBridge: true,
+        viaBridge: false,
         needsBridge: true,
-        bridge: { url: bridge.url, online: true, requiresToken: health.requiresToken, authError: null },
+        backendOffline: isLocalApiBase() && !backendReachable,
+        error: backendError || `Failed to connect to local bridge (${bridge.url}).`,
+        bridge: { url: bridge.url, online: false, requiresToken: false, authError: null },
       };
     }
-    const data = await res.json();
-    return {
-      ...data,
-      viaBridge: true,
-      needsBridge: false,
-      bridge: { url: bridge.url, online: true, requiresToken: health.requiresToken, authError: null },
-    };
-  } catch (err) {
-    if (err?.name === "AbortError") throw err;
-    return {
-      enabled: false,
-      agents: [],
-      viaBridge: false,
-      needsBridge: !isLocalApiBase(),
-      bridge: { url: bridge.url, online: false, requiresToken: false, authError: null },
-    };
+  })();
+
+  if (!force && !signal) {
+    inFlightList = run.finally(() => {
+      if (inFlightList === run) inFlightList = null;
+    });
+    return inFlightList;
   }
+
+  return run;
 }
 
 async function streamNdjson(url, headers, body, onEvent, signal, onCancel) {

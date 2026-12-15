@@ -8,7 +8,7 @@ import {
   PROTOCOL_VERSION,
 } from "@agentclientprotocol/sdk";
 import { clipText } from "./contracts.js";
-import { killChildProcessTree, resolveAgentExecutable } from "./processUtils.js";
+import { buildAgentChildEnv, killChildProcessTree, resolveAgentExecutable } from "./processUtils.js";
 
 const AUTH_REQUIRED_CODE = -32000;
 const DEFAULT_ACP_TIMEOUT_MS = 180_000;
@@ -196,7 +196,7 @@ export async function runAcpAgent({
   command,
   args = [],
   cwd = os.tmpdir(),
-  env = process.env,
+  env = buildAgentChildEnv(),
   agentName = "Antigravity",
   mcpServer = null,
   resume = null,

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, ExternalLink, Loader2, PlugZap } from "lucide-react";
+import { AlertCircle, Copy, ExternalLink, Loader2, PlugZap, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -27,41 +27,73 @@ export function statusLine(step, work, loading, signedIn) {
   if (loading) return "Scanning your PC…";
   if (step === "install") return "Not on this computer yet";
   if (step === "sign-in") return "Installed. Needs you to sign in";
+  if (step === "unknown") return "Not scanned — host offline or unavailable";
   return signedIn ? "Installed and signed in" : "Installed and ready";
 }
 
-export function useAgentSetup() {
-  const [agents, setAgents] = useState(undefined);
-  const [meta, setMeta] = useState({ enabled: true, viaBridge: false, needsBridge: false, bridge: null });
+export function useAgentSetup(sharedDiscovery = null) {
+  const hasShared = Boolean(sharedDiscovery && "agents" in sharedDiscovery);
+  const [localAgents, setLocalAgents] = useState(undefined);
+  const [localLoading, setLocalLoading] = useState(!hasShared);
+  const [meta, setMeta] = useState({
+    enabled: true,
+    viaBridge: false,
+    needsBridge: false,
+    backendOffline: false,
+    error: null,
+    bridge: null,
+  });
   const [work, setWork] = useState({});
   const [errors, setErrors] = useState({});
   const off = useEnabledAgents((s) => s.off);
   const setEnabled = useEnabledAgents((s) => s.setEnabled);
   const controllersRef = useRef(new Map());
 
-  const refresh = useCallback(async (force = false) => {
-    try {
-      const result = await listLocalAgents(undefined, { force });
-      setAgents(result.agents || []);
-      setMeta({
-        enabled: Boolean(result.enabled),
-        viaBridge: Boolean(result.viaBridge),
-        needsBridge: Boolean(result.needsBridge),
-        bridge: result.bridge || null,
-      });
-    } catch {
-      setAgents([]);
-    }
-  }, []);
+  const refresh = useCallback(
+    async (force = false) => {
+      if (hasShared && sharedDiscovery.onRefresh) {
+        return sharedDiscovery.onRefresh(force);
+      }
+      setLocalLoading(true);
+      try {
+        const result = await listLocalAgents(undefined, { force });
+        setLocalAgents(result.agents || []);
+        setMeta({
+          enabled: Boolean(result.enabled),
+          viaBridge: Boolean(result.viaBridge),
+          needsBridge: Boolean(result.needsBridge),
+          backendOffline: Boolean(result.backendOffline),
+          error: result.error || null,
+          bridge: result.bridge || null,
+        });
+      } catch (err) {
+        setLocalAgents([]);
+        setMeta((prev) => ({
+          ...prev,
+          enabled: false,
+          error: err instanceof Error ? err.message : "Failed to scan local assistants.",
+        }));
+      } finally {
+        setLocalLoading(false);
+      }
+    },
+    [hasShared, sharedDiscovery]
+  );
 
   useEffect(() => {
-    void refresh(false);
+    if (!hasShared) {
+      void refresh(false);
+    }
     const ctrls = controllersRef.current;
     return () => {
       for (const c of ctrls.values()) c.abort();
       ctrls.clear();
     };
-  }, [refresh]);
+  }, [hasShared, refresh]);
+
+  const agents = hasShared ? sharedDiscovery.agents : localAgents;
+  const loading = hasShared ? Boolean(sharedDiscovery.loading) : localLoading;
+  const resolvedMeta = hasShared ? sharedDiscovery.meta || meta : meta;
 
   const patchWork = (id, next) =>
     setWork((prev) => ({ ...prev, [id]: next }));
@@ -124,7 +156,7 @@ export function useAgentSetup() {
     controllersRef.current.get(id)?.abort();
   };
 
-  return { agents, meta, work, errors, off, setEnabled, start, cancel, refresh };
+  return { agents, loading, meta: resolvedMeta, work, errors, off, setEnabled, start, cancel, refresh };
 }
 
 export function BridgeConnectionCard({ bridge, onConnected }) {
@@ -197,18 +229,59 @@ export function BridgeConnectionCard({ bridge, onConnected }) {
 /**
  * Self-service local agent install & sign-in list matching Underleaf's `agent-setup.tsx`.
  */
-export function AgentSetupList({ onReadyChange }) {
-  const { agents, meta, work, errors, off, setEnabled, start, cancel, refresh } = useAgentSetup();
+export function AgentSetupList({ discovery = null, onReadyChange }) {
+  const hasShared = Boolean(discovery && "agents" in discovery);
+  const { agents, loading, meta, work, errors, off, setEnabled, start, cancel, refresh } =
+    useAgentSetup(discovery);
+  const onReadyRef = useRef(onReadyChange);
+  const prevReadyRef = useRef(false);
+  onReadyRef.current = onReadyChange;
 
   useEffect(() => {
-    onReadyChange?.(
-      (agents ?? []).some((a) => nextSetupStep(a) === "ready" && isAgentEnabled(off, a.id))
+    if (hasShared) return;
+    const ready = (agents ?? []).some(
+      (a) => nextSetupStep(a) === "ready" && isAgentEnabled(off, a.id)
     );
-  }, [agents, off, onReadyChange]);
+    if (ready !== prevReadyRef.current) {
+      prevReadyRef.current = ready;
+      onReadyRef.current?.(ready);
+    }
+  }, [hasShared, agents, off]);
+
+  const showOfflineBanner = !loading && agents !== undefined && !meta.enabled;
 
   return (
     <div className="space-y-2.5 w-full">
-      {(meta.needsBridge || meta.bridge?.authError) && (
+      {showOfflineBanner && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-500/35 bg-amber-950/25 p-3 text-xs space-y-2 text-left"
+        >
+          <div className="flex items-start gap-2 text-amber-200">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1 flex-1 min-w-0">
+              <div className="font-medium">Could not scan local assistants</div>
+              <p className="text-[11px] text-amber-200/80 leading-relaxed">
+                {meta.error ||
+                  "Make sure the SlideOS backend server or local bridge is running on your PC."}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void refresh(true)}
+            className="h-7 text-[11px] border-amber-500/40 bg-amber-950/40 text-amber-100 hover:bg-amber-900/50 gap-1.5"
+          >
+            <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
+            Retry Scan
+          </Button>
+        </div>
+      )}
+
+      {(meta.needsBridge || meta.backendOffline || meta.bridge?.authError) && (
         <BridgeConnectionCard bridge={meta.bridge} onConnected={refresh} />
       )}
 
@@ -236,7 +309,7 @@ export function AgentSetupList({ onReadyChange }) {
                     error ? "text-rose-400" : "text-zinc-400"
                   }`}
                 >
-                  {error ?? statusLine(step, current, agents === undefined, info?.signedIn)}
+                  {error ?? statusLine(step, current, loading || agents === undefined, info?.signedIn)}
                 </div>
               </div>
 
@@ -267,7 +340,7 @@ export function AgentSetupList({ onReadyChange }) {
                 >
                   {error ? "Try again" : step === "install" ? "Install" : "Sign in"}
                 </button>
-              ) : step === "unknown" ? (
+              ) : loading || agents === undefined ? (
                 <Loader2 className="w-4 h-4 animate-spin text-zinc-500 shrink-0" />
               ) : null}
 

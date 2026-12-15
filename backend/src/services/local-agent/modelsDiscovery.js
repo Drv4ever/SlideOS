@@ -1,20 +1,27 @@
 import fs from "fs/promises";
-import os from "os";
 import path from "path";
 import {
   LOCAL_AGENT_COMMANDS,
   LOCAL_AGENT_DEFAULT_MODEL,
   LOCAL_AGENT_IDS,
   LOCAL_AGENT_NAMES,
-  usesAcpProtocol,
 } from "./contracts.js";
 import { runAcpAgent } from "./acpClient.js";
-import { execShortCommand, resolveAgentExecutable } from "./processUtils.js";
+import {
+  buildAgentChildEnv,
+  execShortCommand,
+  resolveAgentExecutable,
+  resolveUserHome,
+} from "./processUtils.js";
 
 const STATUS_TTL_MS = 20_000;
 const PROBE_TIMEOUT_MS = 10_000;
+const ACP_PROBE_TIMEOUT_MS = 15_000;
+const OPENCODE_MODEL_LINE_RE = /^([a-z0-9._-]+)\/([a-z0-9._:-]+)$/i;
+const AGY_MODEL_EFFORT_RE = /^(.+?)-(low|medium|high|xhigh)$/i;
 
 const probeCache = new Map();
+let inFlightDiscovery = null;
 
 const EFFORT_LABELS = Object.freeze({
   minimal: ["Minimal", "Fastest replies"],
@@ -66,7 +73,7 @@ export function parseTomlTopLevelString(source = "", key) {
  * Build Claude Code model list + effort choices from local settings and aliases.
  */
 export async function readClaudeModels(env = process.env) {
-  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const home = resolveUserHome(env);
   const configDir = env.CLAUDE_CONFIG_DIR || path.join(home, ".claude");
   let configured = env.ANTHROPIC_MODEL?.trim() || null;
 
@@ -125,7 +132,7 @@ export async function readClaudeModels(env = process.env) {
  * and `$CODEX_HOME/config.toml`, matching Underleaf's `models.rs`.
  */
 export async function readCodexModels(env = process.env) {
-  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const home = resolveUserHome(env);
   const codexHome = env.CODEX_HOME || path.join(home, ".codex");
 
   let cache = null;
@@ -255,9 +262,119 @@ export function buildAcpModels(agentId, selects = []) {
   return models;
 }
 
-async function probeCliAuth(agentId, execInfo) {
+/**
+ * Format a slug such as `gemini-4-hydrogen` -> `Gemini 4 Hydrogen`.
+ */
+function formatSlugLabel(slug = "") {
+  return String(slug || "")
+    .split("-")
+    .filter(Boolean)
+    .map((part) => {
+      if (part.toLowerCase() === "gpt") return "GPT";
+      if (/^[0-9.]+$/.test(part)) return part;
+      return part[0].toUpperCase() + part.slice(1);
+    })
+    .join(" ");
+}
+
+/**
+ * Fallback parser for `agy models` stdout when `agy acp` probe times out under load.
+ */
+export function parseAgyModelsOutput(stdout = "") {
+  const lines = String(stdout || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^[a-z0-9][a-z0-9._:-]{1,120}$/i.test(l) && !/^(error|usage|available)/i.test(l));
+
+  const grouped = new Map();
+  for (const rawId of lines) {
+    const match = rawId.match(AGY_MODEL_EFFORT_RE);
+    const baseId = match ? match[1] : rawId;
+    const effort = match ? match[2].toLowerCase() : null;
+    if (!grouped.has(baseId)) {
+      grouped.set(baseId, new Set());
+    }
+    if (effort) grouped.get(baseId).add(effort);
+  }
+
+  const order = ["low", "medium", "high", "xhigh"];
+  const models = [
+    {
+      id: LOCAL_AGENT_DEFAULT_MODEL,
+      label: "Default",
+      description: "Whatever Antigravity is set to",
+    },
+  ];
+
+  for (const [baseId, effortSet] of grouped.entries()) {
+    const sortedEfforts = [...effortSet].sort(
+      (a, b) => (order.indexOf(a) === -1 ? 99 : order.indexOf(a)) - (order.indexOf(b) === -1 ? 99 : order.indexOf(b))
+    );
+    const label = formatSlugLabel(baseId) || baseId;
+    const group = inferModelGroup("antigravity", baseId, label);
+    const efforts = sortedEfforts.length
+      ? withDefaultChoice(sortedEfforts.map(formatEffortChoice), "Whatever Antigravity is set to")
+      : undefined;
+    models.push({
+      id: baseId,
+      label,
+      description: "",
+      ...(group ? { group } : {}),
+      ...(efforts ? { efforts } : {}),
+    });
+  }
+
+  return models;
+}
+
+/**
+ * Parse `opencode models` output into grouped `LocalAgentModel[]` without hanging
+ * on `opencode acp` `session/new` (which stalls on Windows OpenCode v1.18.x).
+ */
+export function parseOpencodeModelsOutput(stdout = "") {
+  const rawModels = String(stdout || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => OPENCODE_MODEL_LINE_RE.test(line));
+
+  const prioritized = [
+    ...rawModels.filter((m) => m.endsWith("-free") || m === "opencode/big-pickle"),
+    ...rawModels.filter((m) => !m.endsWith("-free") && m !== "opencode/big-pickle"),
+  ];
+  const uniqueIds = [...new Set(prioritized)].slice(0, 24);
+  const efforts = withDefaultChoice(
+    ["low", "medium", "high"].map(formatEffortChoice),
+    "Whatever OpenCode is set to"
+  );
+
+  return [
+    {
+      id: LOCAL_AGENT_DEFAULT_MODEL,
+      label: "Default",
+      description: uniqueIds[0]
+        ? `Your OpenCode setting (e.g. ${uniqueIds[0]})`
+        : "Whatever OpenCode is set to",
+      efforts,
+    },
+    ...uniqueIds.map((id) => {
+      const [provider, slug] = id.split("/");
+      return {
+        id,
+        label: slug || id,
+        description: id.endsWith("-free") || id === "opencode/big-pickle" ? "Free OpenCode Zen model" : "",
+        group: provider,
+        efforts,
+      };
+    }),
+  ];
+}
+
+async function probeCliAuth(agentId, execInfo, childEnv) {
   if (agentId === "claude") {
-    const res = await execShortCommand(execInfo, ["auth", "status"], { timeoutMs: PROBE_TIMEOUT_MS });
+    const res = await execShortCommand(execInfo, ["auth", "status"], {
+      env: childEnv,
+      timeoutMs: PROBE_TIMEOUT_MS,
+    });
     const match = res.stdout.match(/"loggedIn"\s*:\s*(true|false)/);
     if (match) return match[1] === "true";
     const combined = `${res.stdout}\n${res.stderr}`.toLowerCase();
@@ -266,12 +383,52 @@ async function probeCliAuth(agentId, execInfo) {
   }
 
   if (agentId === "codex") {
-    const res = await execShortCommand(execInfo, ["login", "status"], { timeoutMs: PROBE_TIMEOUT_MS });
+    const res = await execShortCommand(execInfo, ["login", "status"], {
+      env: childEnv,
+      timeoutMs: PROBE_TIMEOUT_MS,
+    });
     const combined = `${res.stdout}\n${res.stderr}`.toLowerCase();
     return res.ok && !/not logged in|logged out|unauthenticated/i.test(combined);
   }
 
   return undefined;
+}
+
+async function probeOpencode(execInfo, childEnv) {
+  // On non-Windows OSes, try fast ACP first; on Windows v1.18.x `opencode acp` stalls
+  // on `session/new`, so go straight to `opencode models` + `opencode auth list`.
+  if (process.platform !== "win32") {
+    const acpRes = await runAcpAgent({
+      command: LOCAL_AGENT_COMMANDS.opencode,
+      agentName: LOCAL_AGENT_NAMES.opencode,
+      env: childEnv,
+      prompt: null,
+      denyAll: true,
+      timeoutMs: PROBE_TIMEOUT_MS,
+    });
+    if (acpRes.selects?.length) {
+      return {
+        signedIn: undefined,
+        models: buildAcpModels("opencode", acpRes.selects),
+      };
+    }
+  }
+
+  const [modelsRes, authRes] = await Promise.all([
+    execShortCommand(execInfo, ["models"], { env: childEnv, timeoutMs: 12_000 }),
+    execShortCommand(execInfo, ["auth", "list"], { env: childEnv, timeoutMs: 8_000 }),
+  ]);
+
+  const models = parseOpencodeModelsOutput(modelsRes.stdout);
+  const authText = `${authRes.stdout}\n${authRes.stderr}`;
+  const hasCreds =
+    authRes.ok &&
+    /\d+\s+credential|\d+\s+environment|opencode|anthropic|openai|google/i.test(authText);
+
+  return {
+    signedIn: hasCreds ? true : undefined,
+    models,
+  };
 }
 
 async function probeSingleAgent(agentId, { force = false } = {}) {
@@ -300,35 +457,44 @@ async function probeSingleAgent(agentId, { force = false } = {}) {
     return result;
   }
 
+  const childEnv = buildAgentChildEnv();
   let signedIn;
-  let selects = [];
+  let models;
 
-  if (usesAcpProtocol(agentId)) {
+  if (agentId === "antigravity") {
     const acpRes = await runAcpAgent({
       command,
-      agentName: LOCAL_AGENT_NAMES[agentId],
+      agentName: LOCAL_AGENT_NAMES.antigravity,
+      env: childEnv,
       prompt: null,
       denyAll: true,
-      timeoutMs: PROBE_TIMEOUT_MS,
+      timeoutMs: ACP_PROBE_TIMEOUT_MS,
     });
-    selects = acpRes.selects || [];
-    if (agentId === "opencode") {
-      // OpenCode offers free built-in models without requiring sign-in
-      signedIn = undefined;
-    } else if (acpRes.signedOut) {
-      signedIn = false;
-    } else if (acpRes.ok) {
-      signedIn = true;
-    }
-  } else {
-    signedIn = await probeCliAuth(agentId, resolved);
-  }
 
-  const models = usesAcpProtocol(agentId)
-    ? buildAcpModels(agentId, selects)
-    : agentId === "claude"
-      ? await readClaudeModels()
-      : await readCodexModels();
+    if (acpRes.signedOut) {
+      signedIn = false;
+      models = buildAcpModels("antigravity", acpRes.selects || []);
+    } else if (acpRes.ok || acpRes.selects?.length) {
+      signedIn = true;
+      models = buildAcpModels("antigravity", acpRes.selects || []);
+    } else {
+      // Fallback under heavy concurrent load: `agy models` still returns installed model IDs.
+      const fallbackRes = await execShortCommand(resolved, ["models"], {
+        env: childEnv,
+        timeoutMs: 12_000,
+      });
+      const fallbackModels = parseAgyModelsOutput(fallbackRes.stdout);
+      models = fallbackModels.length > 1 ? fallbackModels : buildAcpModels("antigravity", []);
+      signedIn = fallbackModels.length > 1 ? true : undefined;
+    }
+  } else if (agentId === "opencode") {
+    const oc = await probeOpencode(resolved, childEnv);
+    signedIn = oc.signedIn;
+    models = oc.models;
+  } else {
+    signedIn = await probeCliAuth(agentId, resolved, childEnv);
+    models = agentId === "claude" ? await readClaudeModels() : await readCodexModels();
+  }
 
   const result = {
     id: agentId,
@@ -343,10 +509,23 @@ async function probeSingleAgent(agentId, { force = false } = {}) {
 }
 
 /**
- * Discover all 4 local PC agents concurrently (`claude`, `codex`, `antigravity`, `opencode`).
+ * Discover all 4 local PC agents concurrently (`claude`, `codex`, `antigravity`, `opencode`),
+ * coalescing concurrent requests so overlapping mounts never stampede subprocesses.
  */
 export async function discoverAllLocalAgents({ force = false } = {}) {
-  return Promise.all(LOCAL_AGENT_IDS.map((id) => probeSingleAgent(id, { force })));
+  if (!force && inFlightDiscovery) {
+    return inFlightDiscovery;
+  }
+
+  const pending = Promise.all(LOCAL_AGENT_IDS.map((id) => probeSingleAgent(id, { force }))).finally(
+    () => {
+      if (inFlightDiscovery === pending) {
+        inFlightDiscovery = null;
+      }
+    }
+  );
+  inFlightDiscovery = pending;
+  return pending;
 }
 
 /**
@@ -354,4 +533,5 @@ export async function discoverAllLocalAgents({ force = false } = {}) {
  */
 export function forgetAgentStatus() {
   probeCache.clear();
+  inFlightDiscovery = null;
 }

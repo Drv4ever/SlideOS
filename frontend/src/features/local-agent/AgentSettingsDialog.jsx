@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ChevronRight, Cpu, ExternalLink, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertCircle, ChevronRight, Cpu, ExternalLink, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -70,15 +70,19 @@ function ModelVisibilityList({ agentId, agentName, models }) {
  * Local Agent Settings dialog matching Underleaf's `agent-settings.tsx`:
  * Install, Sign in, Enable/Disable, per-model visibility, and bridge pairing.
  */
-export function AgentSettingsDialog({ open, onOpenChange, onAgentsChanged }) {
-  const { agents, meta, work, errors, off, setEnabled, start, cancel, refresh } = useAgentSetup();
+export function AgentSettingsDialog({ open, onOpenChange, discovery = null, onAgentsChanged }) {
+  const hasShared = Boolean(discovery && "agents" in discovery);
+  const { agents, loading, meta, work, errors, off, setEnabled, start, cancel, refresh } =
+    useAgentSetup(discovery);
   const [refreshing, setRefreshing] = useState(false);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
       await refresh(true);
-      onAgentsChanged?.();
+      if (!hasShared) {
+        onAgentsChanged?.();
+      }
     } finally {
       setRefreshing(false);
     }
@@ -118,7 +122,35 @@ export function AgentSettingsDialog({ open, onOpenChange, onAgentsChanged }) {
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-3">
-          {(meta.needsBridge || meta.viaBridge || meta.bridge?.online || meta.bridge?.authError) && (
+          {!loading && agents !== undefined && !meta.enabled && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/35 bg-amber-950/25 p-3 text-xs flex items-start justify-between gap-3"
+            >
+              <div className="flex items-start gap-2 text-amber-200 min-w-0">
+                <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-0.5 min-w-0">
+                  <div className="font-medium">Could not scan local assistants</div>
+                  <p className="text-[11px] text-amber-200/80 leading-relaxed">
+                    {meta.error ||
+                      "Make sure your SlideOS backend server or local bridge is running."}
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={refreshing}
+                onClick={handleRefresh}
+                className="h-7 text-[11px] border-amber-500/40 bg-amber-950/40 text-amber-100 hover:bg-amber-900/50 shrink-0"
+              >
+                Retry
+              </Button>
+            </div>
+          )}
+
+          {(meta.needsBridge || meta.backendOffline || meta.viaBridge || meta.bridge?.online || meta.bridge?.authError) && (
             <BridgeConnectionCard bridge={meta.bridge} onConnected={handleRefresh} />
           )}
 
@@ -134,7 +166,7 @@ export function AgentSettingsDialog({ open, onOpenChange, onAgentsChanged }) {
             const status =
               error ??
               (enabled || step !== "ready"
-                ? statusLine(step, currentWork, agents === undefined, info?.signedIn)
+                ? statusLine(step, currentWork, loading || agents === undefined, info?.signedIn)
                 : "Off. Hidden from the Copilot picker.");
 
             return (
@@ -188,7 +220,7 @@ export function AgentSettingsDialog({ open, onOpenChange, onAgentsChanged }) {
                       variant="outline"
                       onClick={async () => {
                         await start(id, step);
-                        onAgentsChanged?.();
+                        if (!hasShared) onAgentsChanged?.();
                       }}
                       className="h-7 text-xs border-zinc-700 text-zinc-200 hover:bg-zinc-800"
                     >

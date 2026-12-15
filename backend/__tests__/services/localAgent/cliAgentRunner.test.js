@@ -1,8 +1,11 @@
 import {
   buildClaudeAgentArgs,
   buildCodexAgentArgs,
+  buildOpencodeAgentArgs,
+  buildOpencodeConfigContent,
   parseClaudeEventLine,
   parseCodexEventLine,
+  parseOpencodeEventLine,
 } from "../../../src/services/local-agent/cliAgentRunner.js";
 
 describe("cliAgentRunner args & NDJSON event translation", () => {
@@ -140,5 +143,69 @@ describe("cliAgentRunner args & NDJSON event translation", () => {
     expect(parseCodexEventLine(JSON.stringify({ type: "turn.completed" }))).toEqual([
       { type: "done", ok: true },
     ]);
+  });
+
+  test("buildOpencodeConfigContent, buildOpencodeAgentArgs, and parseOpencodeEventLine configure strict MCP and parse JSON events", () => {
+    const cfg = JSON.parse(
+      buildOpencodeConfigContent({
+        mcpServerPath: "/app/slideosMcpServer.js",
+        sessionUrl: "http://127.0.0.1:7777",
+        sessionToken: "tok_oc",
+      })
+    );
+    expect(cfg.permission).toEqual({ edit: "deny", bash: "deny", webfetch: "deny" });
+    expect(cfg.mcp.slideos.environment).toEqual({
+      SLIDEOS_SESSION_URL: "http://127.0.0.1:7777",
+      SLIDEOS_SESSION_TOKEN: "tok_oc",
+    });
+
+    const args = buildOpencodeAgentArgs({
+      model: "opencode/big-pickle",
+      effort: "high",
+      resume: "ses_abc",
+      imagePaths: ["/tmp/pic.png"],
+      promptText: "Audit slide 1",
+    });
+    expect(args).toContain("--pure");
+    expect(args).toContain("--session");
+    expect(args).toContain("ses_abc");
+    expect(args).toContain("opencode/big-pickle");
+    expect(args).toContain("--variant");
+    expect(args).toContain("high");
+    expect(args.slice(-2)).toEqual(["/tmp/pic.png", "Audit slide 1"]);
+
+    const state = { sessionEmitted: false, seenTools: new Set() };
+    expect(
+      parseOpencodeEventLine(
+        JSON.stringify({
+          type: "tool_use",
+          sessionID: "ses_1",
+          part: {
+            callID: "c1",
+            tool: "slideos_slideos_audit_deck",
+            state: { status: "completed", input: { reason: "Inspect slides" } },
+          },
+        }),
+        state
+      )
+    ).toEqual([
+      { type: "session", id: "ses_1" },
+      { type: "tool", id: "c1", name: "slideos_audit_deck", action: "Inspect slides" },
+      { type: "tool-result", id: "c1", ok: true },
+    ]);
+
+    expect(
+      parseOpencodeEventLine(
+        JSON.stringify({ type: "text", sessionID: "ses_1", part: { text: "Done." } }),
+        state
+      )
+    ).toEqual([{ type: "text", text: "Done." }]);
+
+    expect(
+      parseOpencodeEventLine(
+        JSON.stringify({ type: "step_finish", sessionID: "ses_1", part: { reason: "stop" } }),
+        state
+      )
+    ).toEqual([{ type: "done", ok: true }]);
   });
 });

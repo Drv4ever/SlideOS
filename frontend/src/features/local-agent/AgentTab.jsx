@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ImagePlus, Settings2, Stethoscope } from "lucide-react";
+import { ImagePlus, Loader2, Settings2, Stethoscope } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip";
 import {
@@ -16,8 +16,6 @@ import { AgentHistory } from "./AgentHistory";
 import { AgentSettingsDialog } from "./AgentSettingsDialog";
 import { TurnReply, TurnRequest } from "./AgentTurn";
 import { AgentOnboarding, AgentWelcome } from "./AgentWelcome";
-
-let cachedAgents;
 
 /**
  * Full Underleaf-parity local-agent Copilot tab adapted to SlideOS presentations.
@@ -61,7 +59,16 @@ export function AgentTab({
   const activeChatMeta = currentChat(state);
   const off = useEnabledAgents((s) => s.off);
 
-  const [agents, setAgents] = useState(cachedAgents);
+  const [agents, setAgents] = useState(undefined);
+  const [discoveryMeta, setDiscoveryMeta] = useState({
+    enabled: true,
+    viaBridge: false,
+    needsBridge: false,
+    backendOffline: false,
+    error: null,
+    bridge: null,
+  });
+  const [scanning, setScanning] = useState(true);
   const [draft, setDraft] = useState("");
   const [includeSelection, setIncludeSelection] = useState(true);
   const [scope, setScope] = useState("all");
@@ -76,16 +83,49 @@ export function AgentTab({
   const composerRef = useRef(null);
 
   const fetchAgents = useCallback(async (force = false, signal) => {
+    setScanning(true);
     try {
       const result = await listLocalAgents(signal, { force });
-      cachedAgents = result.agents || [];
-      setAgents(cachedAgents);
-    } catch {
+      if (signal?.aborted) return;
+      setAgents(result?.agents || []);
+      setDiscoveryMeta({
+        enabled: Boolean(result?.enabled),
+        viaBridge: Boolean(result?.viaBridge),
+        needsBridge: Boolean(result?.needsBridge),
+        backendOffline: Boolean(result?.backendOffline),
+        error: result?.error || null,
+        bridge: result?.bridge || null,
+      });
+    } catch (err) {
       if (!signal?.aborted) {
         setAgents([]);
+        setDiscoveryMeta((prev) => ({
+          ...prev,
+          enabled: false,
+          error: err instanceof Error ? err.message : "Failed to detect local assistants.",
+        }));
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setScanning(false);
       }
     }
   }, []);
+
+  const handleRefreshAgents = useCallback(
+    (force = true) => fetchAgents(force),
+    [fetchAgents]
+  );
+
+  const sharedDiscovery = useMemo(
+    () => ({
+      agents,
+      meta: discoveryMeta,
+      loading: scanning,
+      onRefresh: handleRefreshAgents,
+    }),
+    [agents, discoveryMeta, scanning, handleRefreshAgents]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -285,8 +325,22 @@ export function AgentTab({
         style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.22) transparent" }}
       >
         {turns.length === 0 ? (
-          agents !== undefined && !hasUsable ? (
-            <AgentOnboarding onReady={() => void fetchAgents(true)} />
+          agents === undefined ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-col items-center justify-center min-h-full py-8 gap-2.5 text-center"
+            >
+              <Loader2 className="w-5 h-5 animate-spin text-orange-400" />
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-white">Scanning for local AI assistants…</p>
+                <p className="text-[11px] text-zinc-400">
+                  Checking Claude, Codex, Antigravity, and OpenCode on your computer
+                </p>
+              </div>
+            </div>
+          ) : !hasUsable ? (
+            <AgentOnboarding discovery={sharedDiscovery} onReady={handleRefreshAgents} />
           ) : (
             <AgentWelcome
               hasSelection={Boolean(selectionInfo)}
@@ -348,7 +402,8 @@ export function AgentTab({
       <AgentSettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
-        onAgentsChanged={() => void fetchAgents(true)}
+        discovery={sharedDiscovery}
+        onAgentsChanged={handleRefreshAgents}
       />
     </div>
   );

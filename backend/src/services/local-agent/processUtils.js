@@ -5,11 +5,38 @@ import path from "path";
 import { killChildProcessTree, resolveBinaryCommand } from "../llm/cliAdapters.js";
 
 /**
+ * Resolve the user's real home directory across OS quirks (for example on Windows
+ * when Cadence/SPB or Git sets `HOME` to `AppData/Roaming/SPB_Data` while user
+ * configs like `.codex` and `.claude` live under `USERPROFILE`).
+ */
+export function resolveUserHome(env = process.env, platform = process.platform) {
+  if (platform === "win32") {
+    if (env?.USERPROFILE) return env.USERPROFILE;
+    if (env !== process.env && env?.HOME) return env.HOME;
+    return os.homedir() || env?.HOME || "";
+  }
+  return env?.HOME || env?.USERPROFILE || os.homedir() || "";
+}
+
+/**
+ * Normalize environment variables passed to spawned CLI/ACP agents so tools find
+ * user-level credentials (`~/.codex`, `~/.claude`, `~/.local/share/opencode`)
+ * reliably even when Windows `HOME` differs from `USERPROFILE`.
+ */
+export function buildAgentChildEnv(env = process.env, platform = process.platform) {
+  const home = resolveUserHome(env, platform);
+  if (platform === "win32" && home) {
+    return { ...env, HOME: home, USERPROFILE: env?.USERPROFILE || home };
+  }
+  return env;
+}
+
+/**
  * Extra user-level installation directories checked beyond PATH, matching
  * Underleaf's setup/install locations across Windows, macOS, and Linux.
  */
 export function extraInstallDirs(env = process.env, platform = process.platform) {
-  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const home = resolveUserHome(env, platform);
   if (platform === "win32") {
     const localAppData = env.LOCALAPPDATA || path.join(home, "AppData", "Local");
     const appData = env.APPDATA || path.join(home, "AppData", "Roaming");
@@ -89,7 +116,7 @@ export async function resolveAgentExecutable(command, { forceRefresh = false } =
 /**
  * Execute a short command and return `{ ok, code, stdout, stderr }` without throwing.
  */
-export function execShortCommand(execInfo, args = [], { cwd = os.tmpdir(), env = process.env, timeoutMs = 8000 } = {}) {
+export function execShortCommand(execInfo, args = [], { cwd = os.tmpdir(), env = buildAgentChildEnv(), timeoutMs = 8000 } = {}) {
   return new Promise((resolve) => {
     const finalArgs = [...(execInfo.prefixArgs || []), ...args];
     execFile(

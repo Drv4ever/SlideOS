@@ -4,7 +4,12 @@ import path from "path";
 import { clipText, LOCAL_AGENT_COMMANDS, LOCAL_AGENT_NAMES } from "./contracts.js";
 import { clearBinaryCache } from "../llm/cliAdapters.js";
 import { forgetAgentStatus } from "./modelsDiscovery.js";
-import { killChildProcessTree, resolveAgentExecutable } from "./processUtils.js";
+import {
+  buildAgentChildEnv,
+  killChildProcessTree,
+  resolveAgentExecutable,
+  resolveUserHome,
+} from "./processUtils.js";
 
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
@@ -26,7 +31,7 @@ export function extractHttpsLinks(text = "") {
  */
 export function getInstallCommands(agentId, { platform = process.platform, env = process.env, hasNpm = true } = {}) {
   const isWindows = platform === "win32";
-  const home = env.HOME || env.USERPROFILE || os.homedir();
+  const home = resolveUserHome(env, platform);
 
   if (agentId === "claude") {
     return isWindows
@@ -112,7 +117,7 @@ function runStreamingStep(execPath, args, { timeoutMs, emitLinks, signal, onEven
 
     const child = spawn(execPath, args, {
       cwd: os.tmpdir(),
-      env: process.env,
+      env: buildAgentChildEnv(),
       shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],

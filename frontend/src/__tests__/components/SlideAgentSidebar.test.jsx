@@ -97,6 +97,38 @@ describe("SlideAgentSidebar (Underleaf-parity Local Agent)", () => {
     await waitFor(() => expect(mockSetupLocalAgent).toHaveBeenCalledTimes(1));
   });
 
+  it("shows an actionable offline banner with Retry Scan instead of an infinite spinner loop when discovery fails", async () => {
+    mockListLocalAgents.mockResolvedValue({
+      enabled: false,
+      agents: [],
+      backendOffline: true,
+      needsBridge: true,
+      error: "Cannot reach SlideOS backend at http://localhost:5000/api.",
+    });
+
+    const { container } = render(
+      <SlideAgentSidebar
+        open={true}
+        onOpenChange={vi.fn()}
+        slides={defaultSlides}
+        activeIndex={0}
+        presentationId="deck-offline"
+        onApplyActions={vi.fn()}
+        onOpenPitchDoctor={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText("Could not scan local assistants")).toBeInTheDocument();
+    expect(screen.getByText(/Cannot reach SlideOS backend/)).toBeInTheDocument();
+    expect(screen.queryByText("Installed and ready")).not.toBeInTheDocument();
+    expect(container.querySelectorAll(".animate-spin")).toHaveLength(0);
+    // Shares the single initial discovery scan rather than looping in onboarding
+    expect(mockListLocalAgents).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Retry Scan/i }));
+    await waitFor(() => expect(mockListLocalAgents).toHaveBeenCalledTimes(2));
+  });
+
   it("streams live tool steps, applies slide-ops, renders Diff review, and supports Undo/Accept", async () => {
     const onApplyActions = vi.fn();
     const onApplyUndoOps = vi.fn();

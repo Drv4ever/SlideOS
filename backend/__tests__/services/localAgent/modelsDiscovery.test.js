@@ -3,10 +3,13 @@ import os from "os";
 import path from "path";
 import {
   buildAcpModels,
+  parseAgyModelsOutput,
+  parseOpencodeModelsOutput,
   parseTomlTopLevelString,
   readClaudeModels,
   readCodexModels,
 } from "../../../src/services/local-agent/modelsDiscovery.js";
+import { resolveUserHome } from "../../../src/services/local-agent/processUtils.js";
 
 describe("modelsDiscovery", () => {
   test("parseTomlTopLevelString reads top-level keys without reading table keys", () => {
@@ -110,5 +113,38 @@ model = "should-ignore"
     expect(models[1].group).toBe("opencode");
     expect(models[2].group).toBe("anthropic");
     expect(models[1].efforts.map((e) => e.id)).toEqual(["default", "low"]);
+  });
+
+  test("resolveUserHome prefers USERPROFILE over mismatched Windows SPB_Data HOME", () => {
+    expect(
+      resolveUserHome(
+        {
+          HOME: "C:\\Users\\Dhruv Jain\\AppData\\Roaming\\SPB_Data",
+          USERPROFILE: "C:\\Users\\Dhruv Jain",
+        },
+        "win32"
+      )
+    ).toBe("C:\\Users\\Dhruv Jain");
+  });
+
+  test("parseAgyModelsOutput and parseOpencodeModelsOutput build structured models with efforts", () => {
+    const agyModels = parseAgyModelsOutput(
+      "gemini-4-hydrogen-high\ngemini-4-hydrogen-low\ngemini-4-hydrogen-medium\n"
+    );
+    expect(agyModels.map((m) => m.id)).toEqual(["default", "gemini-4-hydrogen"]);
+    expect(agyModels[1].label).toBe("Gemini 4 Hydrogen");
+    expect(agyModels[1].efforts.map((e) => e.id)).toEqual(["default", "low", "medium", "high"]);
+
+    const ocModels = parseOpencodeModelsOutput(
+      "anthropic/claude-sonnet-4\nopencode/big-pickle\nopencode/deepseek-v4.1-flash-free\n"
+    );
+    expect(ocModels.map((m) => m.id)).toEqual([
+      "default",
+      "opencode/big-pickle",
+      "opencode/deepseek-v4.1-flash-free",
+      "anthropic/claude-sonnet-4",
+    ]);
+    expect(ocModels[1].group).toBe("opencode");
+    expect(ocModels[3].group).toBe("anthropic");
   });
 });

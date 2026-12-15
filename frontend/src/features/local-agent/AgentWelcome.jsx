@@ -78,7 +78,11 @@ export function AgentWelcome({ hasSelection = false, onPick }) {
   );
 }
 
-export function AgentOnboarding({ onReady }) {
+export function AgentOnboarding({ discovery = null, onReady }) {
+  const handleReadyChange = (ready) => {
+    if (ready) onReady?.();
+  };
+
   return (
     <div className="flex flex-col justify-center min-h-full py-4 space-y-4">
       <div className="text-center space-y-1.5 px-2">
@@ -87,7 +91,7 @@ export function AgentOnboarding({ onReady }) {
           SlideOS Copilot uses Claude, Codex, Antigravity, or OpenCode installed on your PC with your own login.
         </p>
       </div>
-      <AgentSetupList onReadyChange={(ready) => { if (ready) onReady?.(); }} />
+      <AgentSetupList discovery={discovery} onReadyChange={handleReadyChange} />
     </div>
   );
 }
