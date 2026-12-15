@@ -410,14 +410,18 @@ export function PresentationGenerator({ onThemeChange }) {
       });
     } catch (err) {
       console.error(err);
-      const isNetworkError =
-        err.name === "TypeError" ||
-        err.message === "Failed to fetch" ||
-        err.message?.includes("fetch");
-      const message = isNetworkError
-        ? `Unable to reach the SlideOS backend (${API_BASE_URL}). Please verify your connection or server status.`
-        : (err.message || "Failed to generate presentation");
-      toast.error(message);
+      if (err?.isNetworkError || err?.isBridgeError) {
+        toast.error(err.message);
+      } else {
+        const isNetworkError =
+          err.name === "TypeError" ||
+          err.message === "Failed to fetch" ||
+          err.message?.includes("fetch");
+        const message = isNetworkError
+          ? `Unable to reach the SlideOS backend (${API_BASE_URL}). Please verify your connection or server status.`
+          : (err.message || "Failed to generate presentation");
+        toast.error(message);
+      }
     } finally {
       setIsGenerating(false);
       setGenerationStatus('');

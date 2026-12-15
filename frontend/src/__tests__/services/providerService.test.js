@@ -176,4 +176,25 @@ describe("providerService", () => {
       isLocal: false,
     });
   });
+
+  it("fetchTarget distinguishes offline Local AI Bridge errors from SlideOS backend errors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const { fetchTarget } = await import("../../services/providerService.js");
+
+    await expect(
+      fetchTarget({ mode: "bridge", baseUrl: "http://127.0.0.1:11435" }, "http://127.0.0.1:11435/v1/generate", {})
+    ).rejects.toMatchObject({
+      isBridgeError: true,
+      isNetworkError: true,
+      message: expect.stringContaining("Local AI Bridge (http://127.0.0.1:11435) is offline"),
+    });
+
+    await expect(
+      fetchTarget({ mode: "backend", baseUrl: "https://api.example.com/api" }, "https://api.example.com/api/generate", {})
+    ).rejects.toMatchObject({
+      isBridgeError: false,
+      isNetworkError: true,
+      message: expect.stringContaining("Unable to reach the SlideOS backend"),
+    });
+  });
 });

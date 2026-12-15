@@ -318,6 +318,31 @@ export async function discoverProviders({ force = false } = {}) {
   };
 }
 
+export async function fetchTarget(target, url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (err) {
+    if (err?.name === "AbortError") throw err;
+    const isNetwork =
+      err?.name === "TypeError" ||
+      err?.message === "Failed to fetch" ||
+      String(err?.message || "").toLowerCase().includes("fetch");
+    if (!isNetwork) throw err;
+
+    const helpful =
+      target?.mode === "bridge"
+        ? new Error(
+            `Local AI Bridge (${target.baseUrl}) is offline. Run "node bridge/server.js" on your PC and click Connect in AI Engine Hub.`
+          )
+        : new Error(
+            `Unable to reach the SlideOS backend (${target?.baseUrl || API_BASE_URL}). Please verify your connection or server status.`
+          );
+    helpful.isNetworkError = true;
+    helpful.isBridgeError = target?.mode === "bridge";
+    throw helpful;
+  }
+}
+
 export async function testProviderConnection(config) {
   const target = resolveExecutionTarget(config);
   const endpoint =
@@ -325,7 +350,7 @@ export async function testProviderConnection(config) {
       ? `${target.baseUrl}/v1/providers/test`
       : `${target.baseUrl}/providers/test`;
 
-  const res = await fetch(endpoint, {
+  const res = await fetchTarget(target, endpoint, {
     method: "POST",
     headers: target.headers,
     body: JSON.stringify({ customModelConfig: config }),
@@ -378,7 +403,7 @@ export async function generatePresentationWithActiveEngine(payload, { headers: o
   const target = resolveExecutionTarget(customModelConfig);
 
   if (target.mode === "bridge") {
-    const genRes = await fetch(`${target.baseUrl}/v1/generate`, {
+    const genRes = await fetchTarget(target, `${target.baseUrl}/v1/generate`, {
       method: "POST",
       headers: target.headers,
       body: JSON.stringify({
@@ -420,7 +445,7 @@ export async function generatePresentationWithActiveEngine(payload, { headers: o
     ? { ...payload, customModelConfig }
     : payload;
 
-  const res = await fetch(`${API_BASE_URL}/generate`, {
+  const res = await fetchTarget(target, `${API_BASE_URL}/generate`, {
     method: "POST",
     headers: overrideHeaders || getAuthHeaders(),
     body: JSON.stringify(bodyPayload),

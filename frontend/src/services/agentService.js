@@ -2,6 +2,7 @@ import {
   getCustomModelConfig,
   saveCustomModelConfig,
   resolveExecutionTarget,
+  fetchTarget,
 } from "./providerService";
 
 export { getCustomModelConfig, saveCustomModelConfig };
@@ -46,7 +47,7 @@ export async function sendAgentMessage({
       ? `${target.baseUrl}/v1/agent/chat`
       : `${target.baseUrl}/agent/chat`;
 
-  const response = await fetch(endpoint, {
+  const response = await fetchTarget(target, endpoint, {
     method: "POST",
     headers: target.headers,
     body: JSON.stringify({
@@ -96,7 +97,7 @@ export async function sendAgentMessageStream({
       ? `${target.baseUrl}/v1/agent/chat/stream`
       : `${target.baseUrl}/agent/chat/stream`;
 
-  const response = await fetch(endpoint, {
+  const response = await fetchTarget(target, endpoint, {
     method: "POST",
     headers: target.headers,
     ...(signal ? { signal } : {}),
@@ -207,7 +208,7 @@ export async function auditDeckPresentation({ deck, includeAiFixes = false }) {
       ? `${target.baseUrl}/v1/agent/audit`
       : `${target.baseUrl}/agent/audit`;
 
-  const response = await fetch(endpoint, {
+  const response = await fetchTarget(target, endpoint, {
     method: "POST",
     headers: target.headers,
     body: JSON.stringify({

@@ -153,6 +153,10 @@ export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
     saveCustomModelConfig(payload);
     if (!payload) {
       toast.success("Using default zero-cost Groq engine");
+    } else if (!isLocalApiBase() && isLocalCliSelected() && !discovery?.bridge?.online) {
+      toast.warning(
+        `Switched to ${PROVIDER_META[provider]?.shortLabel || provider} — start "node bridge/server.js" on your PC & click Connect before running.`
+      );
     } else {
       toast.success(`Switched AI engine to ${PROVIDER_META[provider]?.shortLabel || provider}`);
     }
@@ -399,9 +403,21 @@ export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
                       : "Offline"}
                 </Badge>
               </div>
-              <p className="text-[11px] text-zinc-400">
-                Because this frontend talks to a remote backend, run <code className="px-1 py-0.5 rounded bg-zinc-900 text-sky-300">npm run bridge</code> in <code className="px-1 py-0.5 rounded bg-zinc-900 text-zinc-300">backend/</code> (or <code className="px-1 py-0.5 rounded bg-zinc-900 text-zinc-300">node bridge/server.js</code>) and paste the printed pairing token below.
-              </p>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                <span>
+                  Because this site talks to a remote backend, run <code className="px-1 py-0.5 rounded bg-zinc-900 text-sky-300">node bridge/server.js</code> on your PC and paste the printed pairing token below.
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => copyCommand("node bridge/server.js")}
+                  className="h-6 px-2 text-[10px] text-sky-300 hover:text-sky-200 gap-1 shrink-0"
+                >
+                  <Copy className="w-3 h-3" />
+                  Copy
+                </Button>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <Input
                   value={bridgeUrl}
