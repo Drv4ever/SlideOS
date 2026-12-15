@@ -2,36 +2,79 @@ import React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
-const mockSendStream = vi.fn();
+const mockListLocalAgents = vi.fn();
+const mockRunLocalAgent = vi.fn();
+const mockSetupLocalAgent = vi.fn();
 
-vi.mock("../../services/agentService", () => ({
-  sendAgentMessageStream: (...args) => mockSendStream(...args),
+vi.mock("../../features/local-agent/localAgentClient", () => ({
+  listLocalAgents: (...args) => mockListLocalAgents(...args),
+  runLocalAgent: (...args) => mockRunLocalAgent(...args),
+  setupLocalAgent: (...args) => mockSetupLocalAgent(...args),
+  cancelLocalAgentRun: vi.fn(),
+  cancelLocalAgentSetup: vi.fn(),
 }));
 
 import SlideAgentSidebar from "../../components/agent/SlideAgentSidebar";
+import { useLocalAgentStore } from "../../features/local-agent/localAgentStore";
+import { useEnabledAgents } from "../../features/local-agent/enabledAgents";
 
-describe("SlideAgentSidebar full chat controls", () => {
+describe("SlideAgentSidebar (Underleaf-parity Local Agent)", () => {
   const defaultSlides = [
     { id: "s1", heading: "Intro", layout: "title-slide", content: ["Subtitle"] },
     { id: "s2", heading: "Traction", layout: "content-only", content: ["10x growth"] },
   ];
 
+  const readyAgents = {
+    enabled: true,
+    agents: [
+      {
+        id: "claude",
+        name: "Claude",
+        available: true,
+        signedIn: true,
+        models: [{ id: "default", label: "Default", description: "Your Claude setting: Sonnet" }],
+      },
+      {
+        id: "codex",
+        name: "Codex",
+        available: false,
+        models: [{ id: "default", label: "Default", description: "Whatever Codex is set to" }],
+      },
+    ],
+  };
+
   beforeEach(() => {
     localStorage.clear();
-    mockSendStream.mockReset();
+    mockListLocalAgents.mockReset();
+    mockRunLocalAgent.mockReset();
+    mockSetupLocalAgent.mockReset();
+    useEnabledAgents.setState({ off: [], modelsOff: [] });
+    useLocalAgentStore.setState({
+      agent: "claude",
+      liveSessionId: undefined,
+      resume: undefined,
+      turns: [],
+      chats: [],
+      queue: [],
+      queuePaused: false,
+      running: false,
+      controller: undefined,
+    });
   });
 
-  it("renders active engine pill, thread controls, and Stop button while streaming", async () => {
-    let capturedSignal;
-    mockSendStream.mockImplementation(({ signal }) => {
-      capturedSignal = signal;
-      return new Promise((_, reject) => {
-        signal.addEventListener("abort", () => {
-          const err = new Error("Aborted");
-          err.name = "AbortError";
-          reject(err);
-        });
-      });
+  it("renders onboarding setup with Install / Sign-In and OAuth link when no local agent is ready", async () => {
+    mockListLocalAgents.mockResolvedValue({
+      enabled: true,
+      agents: [
+        { id: "claude", name: "Claude", available: false, models: [] },
+        { id: "codex", name: "Codex", available: true, signedIn: false, models: [] },
+      ],
+    });
+
+    mockSetupLocalAgent.mockImplementation(async (_req, onEvent) => {
+      onEvent({ type: "log", text: "Opening sign-in page..." });
+      onEvent({ type: "link", url: "https://auth.example.com/login" });
+      onEvent({ type: "done", ok: true });
     });
 
     render(
@@ -40,81 +83,100 @@ describe("SlideAgentSidebar full chat controls", () => {
         onOpenChange={vi.fn()}
         slides={defaultSlides}
         activeIndex={0}
-        theme={{ primary: "#3b82f6" }}
-        presentationTitle="Pitch Deck"
-        presentationId="deck-123"
+        presentationId="deck-setup"
         onApplyActions={vi.fn()}
         onOpenPitchDoctor={vi.fn()}
-        onOpenSettings={vi.fn()}
       />
     );
 
-    expect(screen.getByLabelText("Active AI engine")).toHaveTextContent("Groq Free");
+    expect(await screen.findByText("Connect a local AI assistant")).toBeInTheDocument();
+    expect(screen.getByText("Install")).toBeInTheDocument();
+    const signInBtn = screen.getByText("Sign in");
+    fireEvent.click(signInBtn);
 
-    const input = screen.getByPlaceholderText(/Tell Copilot/i);
-    fireEvent.change(input, { target: { value: "Audit my slides" } });
-    fireEvent.click(screen.getByLabelText("Send message"));
-
-    const stopBtn = await screen.findByLabelText("Stop generation");
-    expect(capturedSignal.aborted).toBe(false);
-
-    fireEvent.click(stopBtn);
-    await waitFor(() => {
-      expect(capturedSignal.aborted).toBe(true);
-    });
+    await waitFor(() => expect(mockSetupLocalAgent).toHaveBeenCalledTimes(1));
   });
 
-  it("supports Approve First mode with action preview apply and multi-thread switching", async () => {
+  it("streams live tool steps, applies slide-ops, renders Diff review, and supports Undo/Accept", async () => {
     const onApplyActions = vi.fn();
+    const onApplyUndoOps = vi.fn();
+    const onJumpToSlide = vi.fn();
 
-    mockSendStream.mockImplementation(async ({ onChunk, onDone }) => {
-      onChunk("Proposed layout update ready.");
-      const payload = {
-        reply: "Proposed layout update ready.",
-        actions: [],
-        pendingActions: [{ type: "change_layout", params: { slideIndex: 1, layout: "stat-grid" } }],
-      };
-      onDone?.(payload);
-      return payload;
+    mockListLocalAgents.mockResolvedValue(readyAgents);
+
+    let view;
+    onApplyActions.mockImplementation((ops) => {
+      if (ops.some((o) => o.type === "change_layout")) {
+        const mutatedSlides = [
+          defaultSlides[0],
+          { ...defaultSlides[1], layout: "stat-grid" },
+        ];
+        view.rerender(
+          <SlideAgentSidebar
+            open={true}
+            onOpenChange={vi.fn()}
+            slides={mutatedSlides}
+            activeIndex={1}
+            presentationId="deck-review"
+            onApplyActions={onApplyActions}
+            onApplyUndoOps={onApplyUndoOps}
+            onJumpToSlide={onJumpToSlide}
+            onOpenPitchDoctor={vi.fn()}
+          />
+        );
+      }
     });
 
-    render(
+    mockRunLocalAgent.mockImplementation(async (_req, onEvent) => {
+      onEvent({ type: "session", id: "claude-s1" });
+      onEvent({ type: "tool", id: "call-1", name: "slideos_audit_deck" });
+      onEvent({ type: "tool-result", id: "call-1", ok: true });
+      onEvent({
+        type: "slide-ops",
+        ops: [{ type: "change_layout", params: { slideIndex: 1, layout: "stat-grid" } }],
+      });
+      onEvent({ type: "text", text: "Converted Slide 2 to stat-grid." });
+      onEvent({ type: "done", ok: true });
+    });
+
+    view = render(
       <SlideAgentSidebar
         open={true}
         onOpenChange={vi.fn()}
         slides={defaultSlides}
         activeIndex={1}
-        theme={{}}
-        presentationTitle="Pitch Deck"
         presentationId="deck-review"
         onApplyActions={onApplyActions}
+        onApplyUndoOps={onApplyUndoOps}
+        onJumpToSlide={onJumpToSlide}
         onOpenPitchDoctor={vi.fn()}
-        onOpenSettings={vi.fn()}
       />
     );
 
-    // Switch to Approve First mode
-    fireEvent.click(screen.getByText("Approve First"));
-
-    const input = screen.getByPlaceholderText(/Tell Copilot/i);
+    const input = await screen.findByPlaceholderText(/Ask your local agent/i);
     fireEvent.change(input, { target: { value: "Switch slide 2 to stat-grid" } });
     fireEvent.click(screen.getByLabelText("Send message"));
 
-    const applyBtn = await screen.findByText(/Apply \(1\)/i);
-    expect(onApplyActions).not.toHaveBeenCalled();
-
-    fireEvent.click(applyBtn);
-    expect(onApplyActions).toHaveBeenCalledWith([
+    await waitFor(() => expect(onApplyActions).toHaveBeenCalledTimes(1));
+    expect(onApplyActions.mock.calls[0][0]).toEqual([
       { type: "change_layout", params: { slideIndex: 1, layout: "stat-grid" } },
     ]);
 
-    // Create a new thread and verify thread switcher updates
-    fireEvent.click(screen.getByLabelText("New chat"));
-    const select = screen.getByLabelText("Chat thread");
-    expect(select.options.length).toBe(2);
+    expect(await screen.findByText("Converted Slide 2 to stat-grid.")).toBeInTheDocument();
+    expect(await screen.findByText("Changed 1 slide")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Diff"));
+    expect(screen.getByText("stat-grid")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Jump"));
+    expect(onJumpToSlide).toHaveBeenCalledWith("s2");
+
+    fireEvent.click(screen.getByText("Undo"));
+    expect(onApplyUndoOps).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Undone")).toBeInTheDocument();
   });
 
-  it("supports pasting & dropping images, image-only send, storage stripping, and resolving attach_image_to_slide", async () => {
+  it("supports pasting images into composer, image-only send, and resolving attach_image_to_slide", async () => {
     const onApplyActions = vi.fn();
     const origCreateObjectURL = URL.createObjectURL;
     const origRevokeObjectURL = URL.revokeObjectURL;
@@ -148,27 +210,28 @@ describe("SlideAgentSidebar full chat controls", () => {
       return origCreateElement(tag);
     });
 
-    let sentMessages = null;
-    mockSendStream.mockImplementation(async ({ messages, onDone }) => {
-      sentMessages = messages;
-      const lastAttachments = messages[messages.length - 1]?.attachments || [];
-      const payload = {
-        reply: "Placed your image on slide 2.",
-        actions: [
+    mockListLocalAgents.mockResolvedValue(readyAgents);
+
+    let sentRequest = null;
+    mockRunLocalAgent.mockImplementation(async (req, onEvent) => {
+      sentRequest = req;
+      const att = req.attachments?.[0];
+      onEvent({
+        type: "slide-ops",
+        ops: [
           {
             type: "attach_image_to_slide",
             params: {
               slideIndex: 1,
-              attachmentId: lastAttachments[0]?.id,
+              attachmentId: att?.id,
               alt: "chart.png",
               layout: "bullets-image",
             },
           },
         ],
-        pendingActions: [],
-      };
-      onDone?.(payload);
-      return payload;
+      });
+      onEvent({ type: "text", text: "Placed your chart onto Slide 2." });
+      onEvent({ type: "done", ok: true });
     });
 
     try {
@@ -178,20 +241,16 @@ describe("SlideAgentSidebar full chat controls", () => {
           onOpenChange={vi.fn()}
           slides={defaultSlides}
           activeIndex={1}
-          theme={{}}
-          presentationTitle="Pitch Deck"
           presentationId="deck-images"
           onApplyActions={onApplyActions}
           onOpenPitchDoctor={vi.fn()}
-          onOpenSettings={vi.fn()}
         />
       );
 
-      const input = screen.getByPlaceholderText(/Tell Copilot/i);
+      const input = await screen.findByPlaceholderText(/Ask your local agent/i);
       const sendBtn = screen.getByLabelText("Send message");
       expect(sendBtn).toBeDisabled();
 
-      // Paste an image into the composer textarea
       const pastedFile = new File(["pngbytes"], "chart.png", { type: "image/png" });
       fireEvent.paste(input, {
         clipboardData: {
@@ -200,29 +259,25 @@ describe("SlideAgentSidebar full chat controls", () => {
         },
       });
 
-      // Preview chip renders and Send button enables even with empty text
       expect(await screen.findByText("chart.png")).toBeInTheDocument();
       await waitFor(() => expect(sendBtn).not.toBeDisabled());
-
       fireEvent.click(sendBtn);
 
-      await waitFor(() => expect(mockSendStream).toHaveBeenCalledTimes(1));
-      expect(sentMessages[sentMessages.length - 1].attachments).toHaveLength(1);
-      expect(sentMessages[sentMessages.length - 1].attachments[0].dataUrl).toBe(
-        "data:image/png;base64,FULLRESDATA"
-      );
+      await waitFor(() => expect(mockRunLocalAgent).toHaveBeenCalledTimes(1));
+      expect(sentRequest.attachments[0].dataUrl).toBe("data:image/png;base64,FULLRESDATA");
 
-      // Verify attach_image_to_slide was enriched with full dataUrl from client cache
       await waitFor(() => expect(onApplyActions).toHaveBeenCalledTimes(1));
       const applied = onApplyActions.mock.calls[0][0];
       expect(applied[0].type).toBe("attach_image_to_slide");
       expect(applied[0].params.url).toBe("data:image/png;base64,FULLRESDATA");
 
-      // Verify persisted localStorage strips heavy dataUrl while retaining thumbDataUrl
-      const saved = JSON.parse(localStorage.getItem("slideos_copilot_threads_deck-images") || "[]");
-      const savedUserMsg = saved[0].messages.find((m) => m.role === "user");
-      expect(savedUserMsg.attachments[0].dataUrl).toBeUndefined();
-      expect(savedUserMsg.attachments[0].thumbDataUrl).toBe("data:image/jpeg;base64,THUMBDATA");
+      const saved = JSON.parse(
+        localStorage.getItem("slideos_local_agent_chats_deck-images") || "[]"
+      );
+      expect(saved[0].turns[0].attachments[0].dataUrl).toBeUndefined();
+      expect(saved[0].turns[0].attachments[0].thumbDataUrl).toBe(
+        "data:image/jpeg;base64,THUMBDATA"
+      );
     } finally {
       createSpy.mockRestore();
       URL.createObjectURL = origCreateObjectURL;

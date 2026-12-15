@@ -10,6 +10,7 @@ import presentationRoutes from "./src/routes/presentation.route.js";
 import agentRoutes from "./src/routes/agent.route.js";
 import pdfRoutes from "./src/routes/pdf.route.js";
 import providersRoutes from "./src/routes/providers.route.js";
+import localAgentRoutes from "./src/routes/localAgent.route.js";
 
 // Mount API routes
 app.use("/api/generate", generateRoutes);
@@ -18,6 +19,7 @@ app.use("/api/presentations", presentationRoutes);
 app.use("/api/agent", agentRoutes);
 app.use("/api/pdf", pdfRoutes);
 app.use("/api/providers", providersRoutes);
+app.use("/api/local-agent", localAgentRoutes);
 
 const PORT = process.env.PORT || 5000;
 

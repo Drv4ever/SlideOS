@@ -10,6 +10,13 @@ import { validateGenerateInput } from "../backend/src/validaters/generate.valida
 import { runAgentChat } from "../backend/src/services/agent/agent.service.js";
 import { auditDeckWithAI } from "../backend/src/services/agent/audit.service.js";
 import { streamAgentChatResponse } from "../backend/src/controllers/agent.controller.js";
+import {
+  handleCancelLocalAgentRun,
+  handleCancelLocalAgentSetup,
+  handleListLocalAgents,
+  handleRunLocalAgent,
+  handleSetupLocalAgent,
+} from "../backend/src/controllers/localAgent.controller.js";
 
 const DEFAULT_PORT = Number(process.env.SLIDEOS_BRIDGE_PORT || 11435);
 const HOST = "127.0.0.1";
@@ -158,11 +165,41 @@ export function createBridgeServer() {
         return res.status(200).json({ success: true, data: discovery });
       }
 
+      if (req.method === "GET" && pathname === "/v1/local-agent") {
+        return await handleListLocalAgents(
+          { query: { refresh: reqUrl.searchParams.get("refresh") || "" } },
+          res,
+          { allowLocalCli: true }
+        );
+      }
+
       if (req.method !== "POST") {
         return res.status(404).json({ success: false, error: "Not found" });
       }
 
       const body = await readJsonBody(req);
+
+      if (pathname === "/v1/local-agent/runs") {
+        return await handleRunLocalAgent(req, res, { body, allowLocalCli: true });
+      }
+
+      const cancelRunMatch = pathname.match(/^\/v1\/local-agent\/runs\/([^/]+)\/cancel$/);
+      if (cancelRunMatch) {
+        return await handleCancelLocalAgentRun(req, res, {
+          sessionId: decodeURIComponent(cancelRunMatch[1]),
+        });
+      }
+
+      if (pathname === "/v1/local-agent/setup") {
+        return await handleSetupLocalAgent(req, res, { body, allowLocalCli: true });
+      }
+
+      const cancelSetupMatch = pathname.match(/^\/v1\/local-agent\/setup\/([^/]+)\/cancel$/);
+      if (cancelSetupMatch) {
+        return await handleCancelLocalAgentSetup(req, res, {
+          agent: decodeURIComponent(cancelSetupMatch[1]),
+        });
+      }
 
       if (pathname === "/v1/providers/test") {
         const result = await testProviderConnection({

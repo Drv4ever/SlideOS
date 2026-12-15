@@ -281,4 +281,52 @@ Users wanted to paste (`Ctrl+V` screenshots), drag-and-drop, or attach image fil
   - **Decision**: Assign stable `attachmentId` values to every uploaded/pasted/dropped image, expose them in backend registries (`attachmentRegistry` in `agent.service.js`, `images` map in `generate.controller.js` + `providerService.js`), and add the `attach_image_to_slide` Copilot tool (and `sourceAttachmentId` field in `/generate`).
   - **Why**: Rather than forcing the LLM to echo megabyte-long base64 strings inside JSON tool calls (which corrupts structured outputs and bloats token counts), the LLM simply cites `attachmentId` and SlideOS resolves the real image client-side/controller-side into `slide.image` (`source: "user-attachment"`), with full `Ctrl+Z` undo/redo support.
 
+---
+
+## 9. Underleaf-Parity Local-Agent Copilot Architecture (ACP, `slideos-mcp`, Native Resume, & Per-Turn Diff Review)
+
+### 9.1. Problem & Motivation
+Previously, invoking local coding CLIs (`agy`, `codex`, `claude`, `opencode`) from `SlideOS Copilot` relied on stateless one-shot CLI invocations (`cliAdapters.js`) inside a backend JSON ReAct loop (`agent.service.js`). That caused three structural limitations:
+1. **No Real Tool Protocol or Incremental Live Edits**: Every internal ReAct step re-serialized the last 16 chat turns + deck context into a giant prompt and spawned a fresh CLI process, delaying edits until the whole loop finished.
+2. **Shallow Discovery & No Self-Service Setup**: `agy --version` could not tell whether a user was signed in, Codex reasoning efforts (`models_cache.json` `supported_reasoning_levels`) were ignored, and users had to copy terminal commands manually without live install or OAuth links.
+3. **No Queueing, Resumption, or Per-Turn Diff Review**: Sending follow-ups while busy was blocked, native CLI threads (`--resume` / `exec resume` / ACP `session/load`) were unused, and edits lacked slide-by-slide diff review with selective rollback.
+
+### 9.2. Architectural Decisions ("Why This, Not That")
+- **True ACP (`@agentclientprotocol/sdk`) + Native `stream-json`/`--resume` + `slideos-mcp` (`@modelcontextprotocol/sdk`)**:
+  - **Decision**: Built `backend/src/services/local-agent/` (`localAgentHost.js`, `acpClient.js`, `cliAgentRunner.js`, `modelsDiscovery.js`, `setupRunner.js`, `sessionRegistry.js`) paired with a standalone stdio MCP server (`backend/src/mcp/slideosMcpServer.js`) and `/api/local-agent` + `slideos-bridge` `/v1/local-agent` NDJSON endpoints.
+  - **Why**:
+    - `antigravity` (`agy acp`) and `opencode` (`opencode acp`) speak the Agent Client Protocol (`ndJsonStream`, `session/new`, `session/load`, `session/set_config_option`, `session/update`), enabling accurate `-32000` auth detection, grouped model/effort discovery, and strict permission boundaries (auto-allowing ONLY `slideos_*` MCP tools while rejecting shell/disk permissions).
+    - `claude` (`--output-format stream-json --strict-mcp-config --tools "" --allowedTools mcp__slideos --resume`) and `codex` (`exec [resume] --json -c sandbox_mode="read-only"`) keep conversation memory natively across turns instead of re-stuffing history.
+    - `slideos-mcp` mutates `LocalAgentSession` over a loopback-only (`127.0.0.1`) ephemeral HTTP IPC endpoint authenticated by per-run bearer tokens, enforcing optimistic `expectedRevision` checks and pushing `{ type: "slide-ops", ops }` directly onto the live NDJSON stream as each tool executes.
+- **Local-First Copilot Scope vs Mixed Cloud/Local**:
+  - **Decision**: Focused `SlideAgentSidebar` (`frontend/src/features/local-agent/AgentTab.jsx`) exclusively on the 4 user PC agents (`Claude`, `Codex`, `Antigravity`, `OpenCode`) with inline 1-click **Install / Sign in** onboarding (`AgentSetup.jsx`) and `AgentSettingsDialog.jsx` (per-agent & per-model visibility switches + `slideos-bridge` pairing), while preserving Groq / BYOK / Ollama in `CustomModelDialog.jsx` for `/create` Deck Generation and `PitchDoctorModal.jsx`.
+- **Zustand Queue Store, `SlideBridge`, & Selective Per-Turn Rollback (`useLocalAgentStore`, `turnChanges.js`, `TurnReviewRow.jsx`)**:
+  - **Decision**: Decoupled `PresentationView.jsx` via `slideBridge.js`, adopted Zustand (`localAgentStore.js`) with FIFO message queueing (edit/remove/pause-on-Stop/resume), automatic stale-`resume` recovery via `replayContext()`, and `diffSlides()` / `planSlideUndo()` so each turn shows proportional `+added / ~edited / -removed` ticks, expandable field diffs, click-to-jump slide navigation, and selective Undo (leaving slides manually edited after the turn intact).
+
+### 9.3. Updated Local-Agent Data Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Tab as AgentTab / Store (Zustand)
+    participant Bridge as slideBridge (PresentationView)
+    participant Route as /api/local-agent or slideos-bridge
+    participant Runner as acpClient / cliAgentRunner
+    participant MCP as slideos-mcp (stdio)
+
+    User->>Tab: Send prompt (or queue follow-up while busy)
+    Tab->>Bridge: Snapshot slidesBefore + active deck state
+    Tab->>Route: POST /runs (NDJSON stream)
+    Route->>Runner: Start ACP session or Claude/Codex with --resume
+    Runner-->>Route: { type: "session", id }
+    Runner->>MCP: Tool call (slideos_audit_deck / slideos_apply_edits)
+    MCP->>Route: Loopback IPC (Bearer token + expectedRevision)
+    Route-->>Tab: Live { type: "slide-ops", ops } + { type: "tool" }
+    Tab->>Bridge: Apply slide-ops immediately to canvas
+    Runner-->>Route: { type: "text" } & { type: "done", ok: true }
+    Tab->>Tab: diffSlides(slidesBefore, slidesAfter) -> TurnReviewRow (Diff / Jump / Undo / Accept)
+```
+
+
 

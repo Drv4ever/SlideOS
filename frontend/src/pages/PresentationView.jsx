@@ -48,7 +48,8 @@ import { Button } from "../components/ui/button";
 import { ShareDialog } from "../components/ShareDialog";
 import SlideAgentSidebar from "../components/agent/SlideAgentSidebar";
 import PitchDoctorModal from "../components/agent/PitchDoctorModal";
-import CustomModelDialog from "../components/agent/CustomModelDialog";
+import { syncSlideElements } from "../features/local-agent/slideBridge";
+import { runSlideUndoOps } from "../features/local-agent/turnChanges";
 import {
   Pagination,
   PaginationContent,
@@ -210,8 +211,9 @@ export default function PresentationView() {
   const [shareOpen, setShareOpen] = useState(false);
   const [agentSidebarOpen, setAgentSidebarOpen] = useState(false);
   const [pitchDoctorOpen, setPitchDoctorOpen] = useState(false);
-  const [customModelOpen, setCustomModelOpen] = useState(false);
   const [copilotThreads, setCopilotThreads] = useState(state?.copilotThreads || null);
+  const slidesRef = useRef(slides);
+  slidesRef.current = slides;
   const threadsSaveTimerRef = useRef(null);
   const stageContainerRef = useRef(null);
   const [canvasScale, setCanvasScale] = useState(1);
@@ -333,7 +335,7 @@ export default function PresentationView() {
     );
   }, [setSlides]);
 
-  const handleApplyAgentActions = useCallback((actions) => {
+  const handleApplyAgentActions = useCallback((actions, options = {}) => {
     if (!Array.isArray(actions) || actions.length === 0) return;
 
     const slideActions = new Set([
@@ -407,7 +409,7 @@ export default function PresentationView() {
           } else if (type === "update_slide" && typeof params.slideIndex === "number") {
             const idx = params.slideIndex;
             if (nextSlides[idx]) {
-              nextSlides[idx] = {
+              const patched = {
                 ...nextSlides[idx],
                 heading: params.heading !== undefined ? params.heading : nextSlides[idx].heading,
                 content: Array.isArray(params.content) ? params.content : nextSlides[idx].content,
@@ -415,6 +417,10 @@ export default function PresentationView() {
                 leftTitle: params.leftTitle !== undefined ? params.leftTitle : nextSlides[idx].leftTitle,
                 rightTitle: params.rightTitle !== undefined ? params.rightTitle : nextSlides[idx].rightTitle,
               };
+              nextSlides[idx] = syncSlideElements(patched, {
+                heading: params.heading,
+                content: params.content,
+              });
             }
           } else if (type === "set_column_titles" && typeof params.slideIndex === "number") {
             const idx = params.slideIndex;
@@ -468,7 +474,7 @@ export default function PresentationView() {
             params.updates.forEach((u) => {
               const idx = u?.slideIndex;
               if (typeof idx !== "number" || !nextSlides[idx]) return;
-              nextSlides[idx] = {
+              const patched = {
                 ...nextSlides[idx],
                 ...(u.heading !== undefined ? { heading: u.heading } : {}),
                 ...(Array.isArray(u.content) ? { content: u.content } : {}),
@@ -477,11 +483,15 @@ export default function PresentationView() {
                 ...(u.leftTitle !== undefined ? { leftTitle: u.leftTitle } : {}),
                 ...(u.rightTitle !== undefined ? { rightTitle: u.rightTitle } : {}),
               };
+              nextSlides[idx] = syncSlideElements(patched, {
+                heading: u.heading,
+                content: u.content,
+              });
             });
           } else if (type === "insert_slide" && typeof params.index === "number") {
             const insertIdx = Math.max(0, Math.min(nextSlides.length, params.index));
             const newSlide = {
-              id: `slide-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              id: params.id || `slide-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
               heading: params.heading || "New Slide",
               content: Array.isArray(params.content) ? params.content : ["Key point"],
               layout: params.layout || "content-only",
@@ -521,7 +531,7 @@ export default function PresentationView() {
       refreshSlideVisualFromAgent(job).catch(() => {});
     });
 
-    if (hasSlideMutation || notesPatches.length > 0 || imageJobs.length > 0) {
+    if (!options?.quiet && (hasSlideMutation || notesPatches.length > 0 || imageJobs.length > 0)) {
       toast.success("Copilot applied edits — Press Ctrl+Z to undo anytime");
     }
   }, [setSlides, setSlideNotes, applyThemeFromAgent, refreshSlideVisualFromAgent]);
@@ -1890,11 +1900,17 @@ export default function PresentationView() {
       theme={designTheme}
       presentationTitle={presentationTitle}
       presentationId={presentationId}
+      slideNotes={slideNotes}
+      selectedBlock={selectedBlock}
       initialThreads={copilotThreads}
       onThreadsChange={handleCopilotThreadsChange}
       onApplyActions={handleApplyAgentActions}
+      onApplyUndoOps={(undoOps) => setSlides((prev) => runSlideUndoOps(prev, undoOps))}
+      onJumpToSlide={(slideId) => {
+        const idx = slidesRef.current.findIndex((s) => s.id === slideId);
+        if (idx >= 0) setActiveIndex(idx);
+      }}
       onOpenPitchDoctor={() => setPitchDoctorOpen(true)}
-      onOpenSettings={() => setCustomModelOpen(true)}
     />
 
     <PitchDoctorModal
@@ -1904,11 +1920,6 @@ export default function PresentationView() {
       theme={designTheme}
       presentationTitle={presentationTitle}
       onApplyActions={handleApplyAgentActions}
-    />
-
-    <CustomModelDialog
-      open={customModelOpen}
-      onOpenChange={setCustomModelOpen}
     />
     </>
   );
