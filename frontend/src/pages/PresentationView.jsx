@@ -213,6 +213,23 @@ export default function PresentationView() {
   const [customModelOpen, setCustomModelOpen] = useState(false);
   const [copilotThreads, setCopilotThreads] = useState(state?.copilotThreads || null);
   const threadsSaveTimerRef = useRef(null);
+  const stageContainerRef = useRef(null);
+  const [canvasScale, setCanvasScale] = useState(1);
+
+  useEffect(() => {
+    const el = stageContainerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const updateScale = () => {
+      const availW = Math.max(320, el.clientWidth - 48);
+      const availH = Math.max(240, el.clientHeight - 48);
+      const next = Math.min(1, Math.max(0.42, Math.min(availW / 1100, availH / 618)));
+      setCanvasScale(Number(next.toFixed(3)));
+    };
+    updateScale();
+    const ro = new ResizeObserver(updateScale);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!presentationId || state?.copilotThreads) return;
@@ -328,6 +345,7 @@ export default function PresentationView() {
       "set_column_titles",
       "batch_update_slides",
       "update_theme",
+      "attach_image_to_slide",
     ]);
 
     const hasSlideMutation = actions.some((a) => slideActions.has(a?.type));
@@ -405,6 +423,45 @@ export default function PresentationView() {
                 ...nextSlides[idx],
                 leftTitle: params.leftTitle,
                 rightTitle: params.rightTitle,
+              };
+            }
+          } else if (
+            type === "attach_image_to_slide" &&
+            typeof params.slideIndex === "number" &&
+            params.url
+          ) {
+            const idx = params.slideIndex;
+            if (nextSlides[idx]) {
+              const targetSlide = nextSlides[idx];
+              const existingElements = Array.isArray(targetSlide.elements)
+                ? targetSlide.elements
+                : [];
+              const hasForegroundImageElement = existingElements.some(
+                (el) => el.type === "image" && el.zIndex !== 0
+              );
+              const nextElements = hasForegroundImageElement
+                ? existingElements.map((el) =>
+                    el.type === "image" && el.zIndex !== 0
+                      ? { ...el, src: params.url }
+                      : el
+                  )
+                : existingElements;
+              const resolvedLayout =
+                params.layout ||
+                (targetSlide.layout === "content-only" ? "bullets-image" : undefined);
+
+              nextSlides[idx] = {
+                ...targetSlide,
+                ...(resolvedLayout
+                  ? { layout: resolvedLayout, layoutPattern: resolvedLayout }
+                  : {}),
+                elements: nextElements,
+                image: {
+                  url: params.url,
+                  thumb: params.thumb || params.url,
+                  alt: params.alt || targetSlide.heading || "Attached visual",
+                  source: "user-attachment",
+                },
               };
             }
           } else if (type === "batch_update_slides" && Array.isArray(params.updates)) {
@@ -510,7 +567,8 @@ export default function PresentationView() {
       ...prev,
       ...(themeOpts.background?.value ? { background: themeOpts.background.value } : {}),
       ...(themeOpts.textColor ? { text: themeOpts.textColor, textMuted: `${themeOpts.textColor}B3` } : {}),
-      ...(themeOpts.accent ? { primary: themeOpts.accent, accent: themeOpts.accent } : {}),
+      ...(themeOpts.primary ? { primary: themeOpts.primary } : {}),
+      ...(themeOpts.accent ? { accent: themeOpts.accent } : {}),
       ...(themeOpts.fontFamily ? { bodyFont: themeOpts.fontFamily } : {}),
       ...(themeOpts.headingFont ? { headingFont: themeOpts.headingFont } : {}),
       ...(themeOpts.mode ? { mode: themeOpts.mode } : {}),
@@ -681,6 +739,10 @@ export default function PresentationView() {
     if (generatingImage) return;
     const roles = extractSlideRoles(activeSlide);
     const savedMimicPrompt = activeSlide?.mimicPrompt || activeSlide?.image?.mimicPrompt;
+    const keywordFallback =
+      activeSlide?.imageKeyword ||
+      roles.heading ||
+      "modern presentation visual";
     const imagePrompt =
       savedMimicPrompt ||
       [
@@ -689,14 +751,38 @@ export default function PresentationView() {
       ]
         .filter((t) => t && String(t).trim())
         .join(" — ") ||
-      activeSlide?.imageKeyword ||
-      "Abstract presentation visual";
+      keywordFallback;
     setGeneratingImage(true);
     try {
-      const url = await generateSlideImage(
-        imagePrompt,
-        savedMimicPrompt ? { seed: Math.floor(Math.random() * 100000) } : undefined
-      );
+      let imageObj = null;
+      let usedStockFallback = false;
+
+      try {
+        const url = await generateSlideImage(
+          imagePrompt,
+          savedMimicPrompt ? { seed: Math.floor(Math.random() * 100000) } : undefined
+        );
+        imageObj = { url, thumb: url, alt: "AI generated image" };
+      } catch (aiErr) {
+        const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+        const res = await fetch(`${apiBase}/generate/images`, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            slides: [{ imageKeyword: keywordFallback, heading: roles.heading }],
+            imageStrategy: "stock",
+          }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          imageObj = json?.data?.slides?.[0]?.image || null;
+          usedStockFallback = Boolean(imageObj?.url);
+        }
+        if (!imageObj) {
+          throw aiErr;
+        }
+      }
+
       setSlides((prev) =>
         prev.map((s, i) => {
           if (i !== activeIndex) return s;
@@ -705,17 +791,22 @@ export default function PresentationView() {
             return {
               ...s,
               elements: elements.map((el) =>
-                el.type === "image" && el.zIndex !== 0 ? { ...el, src: url } : el
+                el.type === "image" && el.zIndex !== 0 ? { ...el, src: imageObj.url } : el
               ),
+              image: imageObj,
             };
           }
           return {
             ...s,
-            image: { url, thumb: url, alt: "AI generated image" },
+            image: imageObj,
           };
         })
       );
-      toast.success("AI image generated");
+      toast.success(
+        usedStockFallback
+          ? "Stock visual applied (AI image provider unavailable)"
+          : "AI image generated"
+      );
     } catch (error) {
       console.error(error);
       toast.error(error.message || "Failed to generate image");
@@ -853,9 +944,17 @@ export default function PresentationView() {
     // Appends to the canonical bullet source so the design engine sees the new
     // point regardless of the slide's schema (text elements / bullet element /
     // content array).
+    const nextIdx = extractSlideRoles(activeSlide || {}).bullets.length;
     setSlides((prev) =>
       prev.map((s, i) => (i === activeIndex ? addSlideRoleBullet(s, "Edit text") : s))
     );
+    setSelectedBlock({
+      role: "bullet",
+      index: nextIdx,
+      size: 18,
+      font: designTheme.bodyFont,
+    });
+    toast.success("Text block added — double-click on canvas to edit");
   };
 
   const handleImageUpload = (e) => {
@@ -969,13 +1068,30 @@ export default function PresentationView() {
         editorSlides: slides,
         slideNotes,
         textAmount,
+        theme: {
+          colors: {
+            primary: designTheme.primary,
+            accent: designTheme.accent,
+            background: designTheme.background,
+            surface: designTheme.surface,
+            border: designTheme.border,
+            text: designTheme.text,
+            textMuted: designTheme.textMuted,
+          },
+          fontFamily: {
+            heading: designTheme.headingFont,
+            body: designTheme.bodyFont,
+          },
+          mode: designTheme.mode,
+          cardStyle: designTheme.cardStyle,
+        },
         fonts: {
           heading: designTheme.headingFont,
           body: designTheme.bodyFont,
         },
       },
     }),
-    [presentationTitle, themeIdState, slides, outlineSlides, slideNotes, textAmount, designTheme.headingFont, designTheme.bodyFont]
+    [presentationTitle, themeIdState, slides, outlineSlides, slideNotes, textAmount, designTheme]
   );
   const saveSignature = useMemo(
     () => JSON.stringify(savePayload),
@@ -1364,13 +1480,12 @@ export default function PresentationView() {
       <main className="flex-1 flex flex-col h-full overflow-hidden relative">
         
         {/* Floating Context Toolbar */}
-        <div className="w-full p-6 flex justify-center relative z-10">
-          <div className="bg-card/80 backdrop-blur-md border border-border/90 rounded-2xl p-2.5 flex items-center flex-wrap gap-3 shadow-[0_20px_48px_-10px_rgba(15,23,42,0.08),0_4px_16px_rgba(15,23,42,0.02)]">
+        <div className="w-full px-3 pt-3 pb-2 md:px-5 md:pt-4 flex justify-center relative z-10 shrink-0">
+          <div className="w-full max-w-[1160px] bg-card/85 backdrop-blur-md border border-border/90 rounded-2xl p-2 flex items-center justify-between flex-wrap gap-2 shadow-[0_20px_48px_-10px_rgba(15,23,42,0.08),0_4px_16px_rgba(15,23,42,0.02)]">
             
-            <SidebarTrigger className="mr-1" />
-
-            {/* Left Toolbar Side: Selected Element controls */}
-            <div className="flex items-center gap-3">
+            {/* Left Toolbar Side: Sidebar Toggle + Pagination + Selected Element controls */}
+            <div className="flex items-center flex-wrap gap-2">
+              <SidebarTrigger className="shrink-0" />
               <Pagination className="w-auto mx-0">
                 <PaginationContent>
                   <PaginationItem>
@@ -1452,7 +1567,7 @@ export default function PresentationView() {
             </div>
 
             {/* Right Action buttons */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center flex-wrap gap-1.5">
               <button
                 onClick={undo}
                 disabled={!canUndo}
@@ -1557,9 +1672,10 @@ export default function PresentationView() {
         </div>
 
         {/* Dynamic Canvas Drafting Table Viewport */}
-        <div 
+        <div
+          ref={stageContainerRef}
           onClick={() => setSelectedBlock(null)}
-          className="flex-1 flex justify-center items-center overflow-auto relative p-8 select-none cursor-default"
+          className="flex-1 flex overflow-auto relative p-4 md:p-6 select-none cursor-default"
           style={{
             backgroundColor: "var(--muted)",
             backgroundImage: `
@@ -1570,29 +1686,41 @@ export default function PresentationView() {
             backgroundSize: "auto, 24px 24px, 24px 24px"
           }}
         >
-{/* THE PHYSICAL SLIDE CARD — design-aware canvas */}
-           <div
-             style={{
-               width: 1100,
-               height: 618,
-               position: "relative",
-             }}
-             className="rounded-2xl shadow-[0_24px_70px_rgba(15,23,42,0.08)] border border-border/50 overflow-hidden shrink-0 select-none"
-           >
-             <DesignCanvas
-               slide={activeSlide}
-               theme={designTheme}
-               meta={{ index: activeIndex, total: slides.length }}
-               headingFont={designTheme.headingFont}
-               bodyFont={designTheme.bodyFont}
-               selected={selectedBlock}
-               onSelect={handleBlockSelect}
-               onUpdate={handleBlockUpdate}
-               onMove={handleBlockMove}
-               onSize={handleBlockSize}
-               onRemoveImage={removeCanvasImage}
-             />
-           </div>
+          {/* THE PHYSICAL SLIDE CARD — scaled to fit viewport cleanly without clipping */}
+          <div
+            className="m-auto shrink-0"
+            style={{
+              width: Math.round(1100 * canvasScale),
+              height: Math.round(618 * canvasScale),
+              position: "relative",
+            }}
+          >
+            <div
+              style={{
+                width: 1100,
+                height: 618,
+                position: "relative",
+                transform: `scale(${canvasScale})`,
+                transformOrigin: "top left",
+              }}
+              className="rounded-2xl shadow-[0_24px_70px_rgba(15,23,42,0.08)] border border-border/50 overflow-hidden select-none"
+            >
+              <DesignCanvas
+                slide={activeSlide}
+                theme={designTheme}
+                meta={{ index: activeIndex, total: slides.length }}
+                headingFont={designTheme.headingFont}
+                bodyFont={designTheme.bodyFont}
+                selected={selectedBlock}
+                onSelect={handleBlockSelect}
+                onUpdate={handleBlockUpdate}
+                onMove={handleBlockMove}
+                onSize={handleBlockSize}
+                onRemoveImage={removeCanvasImage}
+                scale={canvasScale}
+              />
+            </div>
+          </div>
         </div>
       </main>
 
@@ -1605,7 +1733,7 @@ export default function PresentationView() {
           {/* Top Stage bar */}
           <div className="px-6 py-3.5 flex items-center justify-between border-b border-white/5 select-none relative z-10 bg-zinc-950/80 backdrop-blur-md">
             <div className="text-xs font-bold text-zinc-400 uppercase tracking-widest font-sans flex items-center gap-1.5">
-              <span className="text-orange-400 font-extrabold animate-pulse">â—</span>
+              <span className="text-orange-400 font-extrabold animate-pulse">●</span>
               <span>Presenting: {presentationTitle || "Untitled deck"}</span>
             </div>
             

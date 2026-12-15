@@ -273,7 +273,9 @@ export async function runSpawnedCli({
   stdinText = null,
   timeoutMs = DEFAULT_CLI_TIMEOUT_MS,
   signal = null,
+  cwd = null,
   onStdoutLine = null,
+  onStderrLine = null,
 }) {
   if (signal?.aborted) {
     const err = new Error("Request cancelled by user.");
@@ -293,15 +295,18 @@ export async function runSpawnedCli({
 
   return new Promise((resolve, reject) => {
     const finalArgs = [...resolved.prefixArgs, ...args];
-    const child = spawn(resolved.execPath, finalArgs, {
+    const spawnOpts = {
       shell: false,
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
-    });
+      ...(cwd ? { cwd } : {}),
+    };
+    const child = spawn(resolved.execPath, finalArgs, spawnOpts);
 
     let stdout = "";
     let stderr = "";
     let lineBuffer = "";
+    let errLineBuffer = "";
     let settled = false;
 
     const cleanup = () => {
@@ -343,13 +348,22 @@ export async function runSpawnedCli({
         const lines = lineBuffer.split(/\r?\n/);
         lineBuffer = lines.pop() || "";
         for (const line of lines) {
-          if (line.trim()) onStdoutLine(line.trim());
+          if (line.trim()) onStdoutLine(line.trim(), fail);
         }
       }
     });
 
     child.stderr?.on("data", (chunk) => {
-      stderr += chunk.toString("utf8");
+      const text = chunk.toString("utf8");
+      stderr += text;
+      if (onStderrLine) {
+        errLineBuffer += text;
+        const lines = errLineBuffer.split(/\r?\n/);
+        errLineBuffer = lines.pop() || "";
+        for (const line of lines) {
+          if (line.trim()) onStderrLine(line.trim(), fail);
+        }
+      }
     });
 
     child.on("error", (err) => {
@@ -359,8 +373,12 @@ export async function runSpawnedCli({
     child.on("close", (code) => {
       if (settled) return;
       if (onStdoutLine && lineBuffer.trim()) {
-        onStdoutLine(lineBuffer.trim());
+        onStdoutLine(lineBuffer.trim(), fail);
       }
+      if (onStderrLine && errLineBuffer.trim()) {
+        onStderrLine(errLineBuffer.trim(), fail);
+      }
+      if (settled) return;
       settled = true;
       cleanup();
 
@@ -397,6 +415,9 @@ export function extractTextFromCliPayload(payload) {
   }
   if (typeof payload.result === "string") return payload.result;
   if (typeof payload.result === "object" && payload.result !== null) {
+    if (typeof payload.result.response === "string") return payload.result.response;
+    if (typeof payload.result.text === "string") return payload.result.text;
+    if (typeof payload.result.content === "string") return payload.result.content;
     return JSON.stringify(payload.result);
   }
   if (typeof payload.response === "string") return payload.response;
@@ -423,8 +444,15 @@ export function parseAgyOutput(stdout, isStream = false) {
   for (const line of trimmed.split(/\r?\n/)) {
     const event = safeJsonParse(line);
     if (!event) continue;
-    if (event.type === "result" || event.result || event.structured_output) {
+    if (
+      event.type === "result" ||
+      event.event === "result" ||
+      event.result ||
+      event.structured_output
+    ) {
       finalText = extractTextFromCliPayload(event) || finalText;
+    } else if (typeof event.step_update?.text_delta === "string") {
+      deltaText += event.step_update.text_delta;
     } else if (typeof event.delta === "string") {
       deltaText += event.delta;
     } else if (event.type === "assistant" && event.message) {
@@ -473,7 +501,7 @@ export function parseClaudeOutput(stdout, isStream = false) {
     if (event.structured_output) {
       return JSON.stringify(event.structured_output);
     }
-    if (event.type === "result") {
+    if (event.type === "result" || event.result) {
       finalText = extractTextFromCliPayload(event) || finalText;
     } else if (event.type === "content_block_delta" && typeof event.delta?.text === "string") {
       deltaText += event.delta.text;
@@ -482,6 +510,25 @@ export function parseClaudeOutput(stdout, isStream = false) {
     }
   }
   return finalText || deltaText || trimmed;
+}
+
+export function parseOpencodeOutput(stdout) {
+  const trimmed = String(stdout || "").trim();
+  if (!trimmed) return "";
+
+  let textOut = "";
+  for (const line of trimmed.split(/\r?\n/)) {
+    const ev = safeJsonParse(line);
+    if (!ev) continue;
+    if (ev.type === "text" && typeof ev.part?.text === "string") {
+      textOut += ev.part.text;
+    } else if (typeof ev.text === "string") {
+      textOut += ev.text;
+    } else if (ev.result || ev.response || ev.message) {
+      textOut = extractTextFromCliPayload(ev) || textOut;
+    }
+  }
+  return textOut.trim() || trimmed;
 }
 
 export async function runAntigravityCli({
@@ -495,7 +542,9 @@ export async function runAntigravityCli({
   onEvent = null,
 }) {
   const attachments = collectMessageAttachments(messages);
-  const needsTemp = Boolean(jsonSchema || attachments.length > 0);
+  const basePrompt = buildCombinedPrompt(systemPrompt, messages);
+  const promptTooLongForCmd = basePrompt.length > 24000;
+  const needsTemp = Boolean(jsonSchema || attachments.length > 0 || promptTooLongForCmd);
   const tempDir = needsTemp ? await createTempDir() : null;
 
   try {
@@ -505,16 +554,24 @@ export async function runAntigravityCli({
     const imageLines = writtenImages.map(
       (img) => `[Attached Image "${img.name}" (id=${img.id}) at file: ${img.filePath}]`
     );
-    const basePrompt = buildCombinedPrompt(systemPrompt, messages);
     const combinedPrompt = imageLines.length
       ? `${basePrompt}\n\nATTACHED IMAGE FILES:\n${imageLines.join("\n")}`
       : basePrompt;
 
-    const args = ["-p", combinedPrompt, "--output-format", stream ? "stream-json" : "json"];
+    let cliPrompt = combinedPrompt;
+    let addedTempDir = writtenImages.length > 0;
+    if (combinedPrompt.length > 24000 && tempDir) {
+      const promptPath = path.join(tempDir, "prompt.txt");
+      await fs.writeFile(promptPath, combinedPrompt, "utf8");
+      cliPrompt = `Read "${promptPath}" and follow every instruction inside it exactly.`;
+      addedTempDir = true;
+    }
+
+    const args = ["-p", cliPrompt, "--output-format", stream ? "stream-json" : "json"];
     if (model && model !== "default" && model !== "auto") {
       args.push("--model", model);
     }
-    if (writtenImages.length > 0 && tempDir) {
+    if (addedTempDir && tempDir) {
       args.push("--add-dir", tempDir);
     }
     if (jsonSchema && tempDir) {
@@ -531,13 +588,23 @@ export async function runAntigravityCli({
       timeoutMs,
       signal,
       onStdoutLine: stream
-        ? (line) => {
+        ? (line, fail) => {
             const ev = safeJsonParse(line);
             if (!ev) return;
-            if (typeof ev.thought === "string") {
-              onEvent?.({ type: "thinking", text: ev.thought });
-            } else if (typeof ev.delta === "string") {
-              onEvent?.({ type: "delta", text: ev.delta });
+            const thoughtText =
+              ev.step_update?.thought_delta || ev.step_update?.thought || ev.thought;
+            const deltaText = ev.step_update?.text_delta || ev.delta;
+            if (typeof thoughtText === "string" && thoughtText) {
+              onEvent?.({ type: "thinking", text: thoughtText });
+            }
+            if (typeof deltaText === "string" && deltaText) {
+              onEvent?.({ type: "delta", text: deltaText });
+            }
+            if (ev.event === "result" && ev.result?.status === "ERROR" && ev.result?.error) {
+              const err = new Error(`agy failed: ${ev.result.error}`);
+              err.status = 502;
+              err.code = "CLI_EXEC_FAILED";
+              fail?.(err);
             }
           }
         : null,
@@ -636,13 +703,13 @@ export async function runClaudeCli({
   const combinedPrompt = buildCombinedPrompt(systemPrompt, messages);
   const attachments = collectMessageAttachments(messages);
   const hasImages = attachments.length > 0;
-  const useStream = Boolean(stream && !jsonSchema && !hasImages);
+  const useStreamJson = !hasImages;
   const args = ["-p", "--bare"];
 
   if (hasImages) {
     args.push("--input-format", "stream-json", "--output-format", "json");
   } else {
-    args.push("--output-format", useStream ? "stream-json" : "json");
+    args.push("--verbose", "--output-format", "stream-json");
   }
 
   if (jsonSchema) {
@@ -680,19 +747,102 @@ export async function runClaudeCli({
     stdinText: stdinPayload,
     timeoutMs,
     signal,
-    onStdoutLine: useStream
-      ? (line) => {
+    onStdoutLine: useStreamJson
+      ? (line, fail) => {
           const ev = safeJsonParse(line);
           if (!ev) return;
-          if (ev.type === "content_block_delta" && typeof ev.delta?.text === "string") {
+          if (ev.type === "system" && ev.subtype === "api_retry") {
+            const status = Number(ev.error_status) || 503;
+            const errType = ev.error || "server_error";
+            onEvent?.({
+              type: "thinking",
+              text: `Claude upstream returned HTTP ${status} (${errType}), retrying (${ev.attempt}/${ev.max_retries || 10})...`,
+            });
+            if (Number(ev.attempt) >= 2 && (status >= 500 || status === 401 || status === 403)) {
+              const baseHint = process.env.ANTHROPIC_BASE_URL
+                ? ` (${process.env.ANTHROPIC_BASE_URL})`
+                : "";
+              const err = new Error(
+                `Claude CLI upstream API error: HTTP ${status} ${errType}${baseHint}. Verify your Claude auth/endpoint or switch providers.`
+              );
+              err.status = status === 401 || status === 403 ? status : 502;
+              err.code = status === 401 || status === 403 ? "CLI_AUTH_REQUIRED" : "CLI_EXEC_FAILED";
+              fail?.(err);
+            }
+          } else if (stream && ev.type === "content_block_delta" && typeof ev.delta?.text === "string") {
             onEvent?.({ type: "delta", text: ev.delta.text });
           }
         }
       : null,
   });
 
-  const content = parseClaudeOutput(stdout, useStream);
+  const content = parseClaudeOutput(stdout, useStreamJson);
   return { content, model: model || "claude-default", provider: "claude-cli" };
+}
+
+export async function runOpencodeCli({
+  systemPrompt,
+  messages,
+  model,
+  jsonSchema = null,
+  timeoutMs = DEFAULT_CLI_TIMEOUT_MS,
+  signal = null,
+  onEvent = null,
+}) {
+  const combinedPrompt = buildCombinedPrompt(systemPrompt, messages);
+  const attachments = collectMessageAttachments(messages);
+  const tempDir = await createTempDir();
+
+  try {
+    const promptWithSchema = jsonSchema
+      ? `${combinedPrompt}\n\nIMPORTANT: Output ONLY raw valid JSON matching the requested schema. No markdown fences.`
+      : combinedPrompt;
+
+    const args = ["run", "--pure", "--print-logs", "--log-level", "ERROR", "--format", "json"];
+    if (model && model !== "default" && model !== "auto") {
+      args.push("-m", model);
+    }
+
+    const writtenImages = attachments.length > 0
+      ? await writeAttachmentsToTempDir(tempDir, attachments)
+      : [];
+    for (const img of writtenImages) {
+      args.push("-f", img.filePath);
+    }
+
+    if (promptWithSchema.length > 16000) {
+      const promptFile = path.join(tempDir, "prompt.txt");
+      await fs.writeFile(promptFile, promptWithSchema, "utf8");
+      args.push("-f", promptFile, "Follow every instruction in the attached prompt.txt file literally.");
+    } else {
+      args.push(promptWithSchema);
+    }
+
+    onEvent?.({ type: "thinking", text: "Invoking signed-in OpenCode CLI..." });
+
+    const { stdout } = await runSpawnedCli({
+      command: "opencode",
+      args,
+      cwd: tempDir,
+      timeoutMs,
+      signal,
+      onStderrLine: (line, fail) => {
+        if (/AI_APICallError|Invalid credential|Unauthorized|401|403/i.test(line)) {
+          const isAuth = /Invalid credential|Unauthorized|401|403/i.test(line);
+          const msgMatch = line.match(/error\.error="([^"]+)"/) || line.match(/message="([^"]+)"/);
+          const err = new Error(`opencode failed: ${msgMatch?.[1] || line.slice(0, 220)}`);
+          err.status = isAuth ? 401 : 502;
+          err.code = isAuth ? "CLI_AUTH_REQUIRED" : "CLI_EXEC_FAILED";
+          fail?.(err);
+        }
+      },
+    });
+
+    const content = parseOpencodeOutput(stdout);
+    return { content, model: model || "opencode-default", provider: "opencode-cli" };
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 export async function runCliProvider(providerId, options) {
@@ -704,6 +854,9 @@ export async function runCliProvider(providerId, options) {
   }
   if (providerId === "claude-cli" || providerId === "claude") {
     return runClaudeCli(options);
+  }
+  if (providerId === "opencode-cli" || providerId === "opencode") {
+    return runOpencodeCli(options);
   }
   throw new Error(`Unsupported CLI provider: ${providerId}`);
 }

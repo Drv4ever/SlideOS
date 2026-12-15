@@ -36,10 +36,19 @@ import {
   ChevronDown,
   ChevronRight,
   Image as ImageIcon,
+  ImagePlus,
+  X,
   Wand2,
 } from "lucide-react";
 import { sendAgentMessageStream } from "../../services/agentService";
 import { formatActiveEngineLabel } from "../../services/providerService";
+import {
+  MAX_CHAT_IMAGES,
+  extractImagesFromClipboard,
+  extractFilesFromDrop,
+  processImageFiles,
+  stripHeavyImagePayloads,
+} from "../../utils/imageAttachment";
 import CopilotActionPreview from "./CopilotActionPreview";
 import { toast } from "sonner";
 
@@ -218,11 +227,111 @@ export default function SlideAgentSidebar({
   const [editingMsgIndex, setEditingMsgIndex] = useState(null);
   const [editingText, setEditingText] = useState("");
   const [activeEngine, setActiveEngine] = useState(() => formatActiveEngineLabel());
+  const [pendingAttachments, setPendingAttachments] = useState([]);
+  const [isProcessingImages, setIsProcessingImages] = useState(false);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const attachmentCacheRef = useRef(new Map());
   const abortRef = useRef(null);
   const pendingSyncRef = useRef(false);
+
+  const compactThreadsForStorage = useCallback((rawThreads = []) => {
+    const sanitizeActionList = (list) =>
+      Array.isArray(list)
+        ? list.map((act) =>
+            act?.type === "attach_image_to_slide" && act?.params?.url
+              ? {
+                  ...act,
+                  params: {
+                    ...act.params,
+                    url: act.params.thumb || undefined,
+                  },
+                }
+              : act
+          )
+        : list;
+
+    return rawThreads.map((t) => ({
+      ...t,
+      messages: (t.messages || [])
+        .map((m) => ({
+          ...m,
+          streaming: false,
+          ...(Array.isArray(m.attachments)
+            ? { attachments: stripHeavyImagePayloads(m.attachments) }
+            : {}),
+          ...(m.actions ? { actions: sanitizeActionList(m.actions) } : {}),
+          ...(m.pendingActions
+            ? { pendingActions: sanitizeActionList(m.pendingActions) }
+            : {}),
+        }))
+        .slice(-50),
+    }));
+  }, []);
+
+  const addAttachedFiles = useCallback(
+    async (files) => {
+      if (!files || files.length === 0) return;
+      setIsProcessingImages(true);
+      try {
+        const { added = [], skippedReasons = [] } = await processImageFiles(
+          files,
+          pendingAttachments.length
+        );
+        if (added.length > 0) {
+          added.forEach((item) => {
+            attachmentCacheRef.current.set(item.id, item);
+          });
+          setPendingAttachments((prev) =>
+            [...prev, ...added].slice(0, MAX_CHAT_IMAGES)
+          );
+        }
+        skippedReasons.forEach((msg) => toast.error(msg));
+      } finally {
+        setIsProcessingImages(false);
+      }
+    },
+    [pendingAttachments.length]
+  );
+
+  const removePendingAttachment = useCallback((id) => {
+    setPendingAttachments((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const resolveAttachmentActions = useCallback((actions = [], historyList = []) => {
+    if (!Array.isArray(actions) || actions.length === 0) return [];
+    return actions.map((act) => {
+      if (act?.type !== "attach_image_to_slide" || !act?.params?.attachmentId) {
+        return act;
+      }
+      const targetId = act.params.attachmentId;
+      let resolved = attachmentCacheRef.current.get(targetId);
+      if (!resolved && Array.isArray(historyList)) {
+        for (let i = historyList.length - 1; i >= 0; i -= 1) {
+          const found = historyList[i]?.attachments?.find((a) => a.id === targetId);
+          if (found) {
+            resolved = found;
+            break;
+          }
+        }
+      }
+      const url = resolved?.dataUrl || resolved?.thumbDataUrl || act.params.url;
+      const thumb = resolved?.thumbDataUrl || url;
+      if (!url) return act;
+      return {
+        ...act,
+        params: {
+          ...act.params,
+          url,
+          thumb,
+          alt: act.params.alt || resolved?.name || "Attached visual",
+        },
+      };
+    });
+  }, []);
 
   // Sync active engine badge whenever settings change
   useEffect(() => {
@@ -243,22 +352,14 @@ export default function SlideAgentSidebar({
 
   const syncThreadsOut = useCallback(
     (nextThreads) => {
-      onThreadsChange?.(
-        nextThreads.map((t) => ({
-          ...t,
-          messages: (t.messages || []).map((m) => ({ ...m, streaming: false })).slice(-50),
-        }))
-      );
+      onThreadsChange?.(compactThreadsForStorage(nextThreads));
     },
-    [onThreadsChange]
+    [onThreadsChange, compactThreadsForStorage]
   );
 
   // Persist threads locally + notify parent outside state updater callbacks
   useEffect(() => {
-    const compact = threads.map((t) => ({
-      ...t,
-      messages: (t.messages || []).map((m) => ({ ...m, streaming: false })).slice(-50),
-    }));
+    const compact = compactThreadsForStorage(threads);
     try {
       localStorage.setItem(threadStorageKey(presentationId), JSON.stringify(compact));
     } catch {
@@ -268,7 +369,7 @@ export default function SlideAgentSidebar({
       pendingSyncRef.current = false;
       onThreadsChange?.(compact);
     }
-  }, [threads, presentationId, onThreadsChange]);
+  }, [threads, presentationId, onThreadsChange, compactThreadsForStorage]);
 
   const activeThread =
     threads.find((t) => t.id === activeThreadId) || threads[0] || createThread("Main Chat");
@@ -344,8 +445,24 @@ export default function SlideAgentSidebar({
     };
 
     try {
+      const outboundMessages = historyMessages.map((m) => ({
+        role: m.role,
+        content: m.content,
+        ...(Array.isArray(m.attachments) && m.attachments.length > 0
+          ? {
+              attachments: m.attachments.map((att) => ({
+                ...att,
+                dataUrl:
+                  att.dataUrl ||
+                  attachmentCacheRef.current.get(att.id)?.dataUrl ||
+                  att.thumbDataUrl,
+              })),
+            }
+          : {}),
+      }));
+
       const response = await sendAgentMessageStream({
-        messages: historyMessages.map((m) => ({ role: m.role, content: m.content })),
+        messages: outboundMessages,
         deck: {
           title: presentationTitle,
           slides,
@@ -399,10 +516,14 @@ export default function SlideAgentSidebar({
       });
 
       const finalReply = response?.reply || "Done!";
-      const appliedActions = Array.isArray(response?.actions) ? response.actions : [];
-      const pendingActions = Array.isArray(response?.pendingActions)
-        ? response.pendingActions
-        : [];
+      const appliedActions = resolveAttachmentActions(
+        Array.isArray(response?.actions) ? response.actions : [],
+        historyMessages
+      );
+      const pendingActions = resolveAttachmentActions(
+        Array.isArray(response?.pendingActions) ? response.pendingActions : [],
+        historyMessages
+      );
 
       updateActiveMessages(
         (prev) => {
@@ -475,17 +596,23 @@ export default function SlideAgentSidebar({
   };
 
   const handleSend = async (overridePrompt) => {
-    const promptToSend = overridePrompt || input;
-    if (!promptToSend.trim() || loading) return;
+    const hasOverride = typeof overridePrompt === "string" && overridePrompt.length > 0;
+    const promptToSend = hasOverride ? overridePrompt : input;
+    const attachmentsToSend = hasOverride ? [] : pendingAttachments;
+    if ((!promptToSend.trim() && attachmentsToSend.length === 0) || loading) return;
 
     const userMessage = {
       id: `msg-user-${Date.now()}`,
       role: "user",
       content: promptToSend.trim(),
+      ...(attachmentsToSend.length > 0 ? { attachments: attachmentsToSend } : {}),
     };
     const newHistory = [...messages, userMessage];
     updateActiveMessages(newHistory);
-    if (!overridePrompt) setInput("");
+    if (!hasOverride) {
+      setInput("");
+      setPendingAttachments([]);
+    }
 
     await executePromptHistory(newHistory);
   };
@@ -542,12 +669,13 @@ export default function SlideAgentSidebar({
   };
 
   const handleApproveProposal = (msgId, chosenActions) => {
-    onApplyActions(chosenActions);
+    const resolvedChosen = resolveAttachmentActions(chosenActions, messages);
+    onApplyActions(resolvedChosen);
     updateActiveMessages(
       (prev) =>
         prev.map((m) =>
           m.id === msgId
-            ? { ...m, proposalApplied: true, actions: chosenActions }
+            ? { ...m, proposalApplied: true, actions: resolvedChosen }
             : m
         ),
       { persist: true }
@@ -607,8 +735,34 @@ export default function SlideAgentSidebar({
       <SheetContent
         side="right"
         hideOverlay={true}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!isDraggingOver) setIsDraggingOver(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) {
+            setIsDraggingOver(false);
+          }
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setIsDraggingOver(false);
+          const { images } = extractFilesFromDrop(e.dataTransfer);
+          if (images.length > 0) {
+            addAttachedFiles(images);
+          }
+        }}
         className="w-full sm:max-w-md p-0 flex flex-col h-screen max-h-screen fixed inset-y-0 right-0 z-50 bg-zinc-950/95 text-zinc-100 border-l border-zinc-800 shadow-2xl backdrop-blur-xl gap-0 overflow-hidden"
       >
+        {isDraggingOver && (
+          <div className="absolute inset-0 z-50 bg-zinc-950/85 backdrop-blur-sm border-2 border-dashed border-orange-500 flex flex-col items-center justify-center gap-2 pointer-events-none">
+            <div className="w-12 h-12 rounded-2xl bg-orange-500/20 text-orange-400 flex items-center justify-center">
+              <ImagePlus className="w-6 h-6" />
+            </div>
+            <p className="text-sm font-semibold text-white">Drop image to share with Copilot</p>
+            <p className="text-[11px] text-zinc-400">Up to {MAX_CHAT_IMAGES} images per message</p>
+          </div>
+        )}
         {/* Header */}
         <div className="shrink-0 p-3.5 border-b border-zinc-800/80 bg-zinc-900/40 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -905,7 +1059,40 @@ export default function SlideAgentSidebar({
                       </div>
                     </div>
                   ) : (
-                    <div className="whitespace-pre-wrap">{msg.content}</div>
+                    <div className="space-y-2">
+                      {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {msg.attachments.map((att) => {
+                            const previewSrc =
+                              att.thumbDataUrl ||
+                              att.dataUrl ||
+                              attachmentCacheRef.current.get(att.id)?.dataUrl;
+                            return (
+                              <div
+                                key={att.id || att.name}
+                                className="flex items-center gap-1.5 bg-black/20 rounded-lg p-1 border border-white/15 max-w-[180px]"
+                              >
+                                {previewSrc ? (
+                                  <img
+                                    src={previewSrc}
+                                    alt={att.name || "Attached image"}
+                                    className="w-10 h-10 rounded object-cover shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded bg-white/10 flex items-center justify-center shrink-0">
+                                    <ImageIcon className="w-4 h-4 text-white/80" />
+                                  </div>
+                                )}
+                                <span className="text-[10px] text-white/90 truncate pr-1">
+                                  {att.name || "Image"}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {msg.content && <div className="whitespace-pre-wrap">{msg.content}</div>}
+                    </div>
                   )
                 ) : (
                   <>
@@ -996,7 +1183,7 @@ export default function SlideAgentSidebar({
           <div className="text-[10px] uppercase tracking-wider text-zinc-400 mb-1.5 font-medium">
             Quick Actions
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div className="flex flex-wrap items-center gap-1.5">
             {quickPills.map((pill, i) => {
               const Icon = pill.icon;
               return (
@@ -1017,15 +1204,79 @@ export default function SlideAgentSidebar({
 
         {/* Input Bar */}
         <div className="shrink-0 p-3 border-t border-zinc-800 bg-zinc-900/90">
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            aria-label="Attach images to chat"
+            className="hidden"
+            onChange={(e) => {
+              const files = Array.from(e.target.files || []);
+              if (files.length > 0) addAttachedFiles(files);
+              e.target.value = "";
+            }}
+          />
+
+          {(pendingAttachments.length > 0 || isProcessingImages) && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              {pendingAttachments.map((att) => (
+                <div
+                  key={att.id}
+                  className="group relative flex items-center gap-1.5 bg-zinc-950 border border-zinc-700 rounded-lg p-1 pr-6 max-w-[160px]"
+                >
+                  <img
+                    src={att.thumbDataUrl || att.dataUrl}
+                    alt={att.name}
+                    className="w-8 h-8 rounded object-cover shrink-0"
+                  />
+                  <span className="text-[10px] text-zinc-200 truncate">{att.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${att.name}`}
+                    onClick={() => removePendingAttachment(att.id)}
+                    className="absolute right-1 top-1 p-0.5 rounded-full bg-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700 cursor-pointer"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                </div>
+              ))}
+              {isProcessingImages && (
+                <span className="inline-flex items-center gap-1 text-[10px] text-orange-300 px-2 py-1">
+                  <Loader2 className="w-3 h-3 animate-spin" /> Processing image...
+                </span>
+              )}
+            </div>
+          )}
+
           <div className="relative flex items-center">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Attach image"
+              title={`Attach image (${pendingAttachments.length}/${MAX_CHAT_IMAGES})`}
+              disabled={loading || isProcessingImages || pendingAttachments.length >= MAX_CHAT_IMAGES}
+              onClick={() => imageInputRef.current?.click()}
+              className="absolute left-1.5 z-10 h-7 w-7 rounded-lg text-zinc-400 hover:text-orange-400 hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+            >
+              <ImagePlus className="w-3.5 h-3.5" />
+            </Button>
             <Textarea
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Tell Copilot how to edit, restructure, or rewrite..."
+              onPaste={(e) => {
+                const pastedImages = extractImagesFromClipboard(e.clipboardData);
+                if (pastedImages.length > 0) {
+                  e.preventDefault();
+                  addAttachedFiles(pastedImages);
+                }
+              }}
+              placeholder="Tell Copilot how to edit, drop an image, or Ctrl+V..."
               rows={1}
-              className="resize-none pr-10 text-xs bg-zinc-950 border-zinc-700 text-white placeholder:text-zinc-500 focus-visible:ring-orange-500/50 min-h-[42px] max-h-[120px] rounded-xl"
+              className="resize-none pl-10 pr-10 text-xs bg-zinc-950 border-zinc-700 text-white placeholder:text-zinc-500 focus-visible:ring-orange-500/50 min-h-[42px] max-h-[120px] rounded-xl"
             />
             {loading ? (
               <Button
@@ -1042,7 +1293,7 @@ export default function SlideAgentSidebar({
                 type="button"
                 size="icon"
                 aria-label="Send message"
-                disabled={!input.trim()}
+                disabled={(!input.trim() && pendingAttachments.length === 0) || isProcessingImages}
                 onClick={() => handleSend()}
                 className="absolute right-1.5 h-7 w-7 rounded-lg bg-orange-600 hover:bg-orange-500 text-white disabled:opacity-30 transition-all cursor-pointer"
               >
@@ -1051,7 +1302,7 @@ export default function SlideAgentSidebar({
             )}
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[10px] text-zinc-400 px-1">
-            <span>{loading ? (statusLabel || "Running...") : "Enter to send • Shift+Enter newline"}</span>
+            <span>{loading ? (statusLabel || "Running...") : "Enter send • Ctrl+V / drop images"}</span>
             <span className="text-zinc-400">Ctrl+Z to undo anytime</span>
           </div>
         </div>

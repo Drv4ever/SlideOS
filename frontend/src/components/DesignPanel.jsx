@@ -80,6 +80,7 @@ export function DesignPanel({
       applyThemeToDeck({
         background: { type: 'color', value: updated.colors.background },
         textColor: updated.colors.text,
+        primary: updated.colors.primary,
         accent: updated.colors.accent,
         fontFamily: updated.fontFamily.body,
         mode: targetMode,
@@ -169,6 +170,7 @@ export function DesignPanel({
         themeId: resolvedTheme.id,
         background: { type: 'color', value: c.background },
         textColor: c.text,
+        primary: c.primary,
         accent: c.accent,
         fontFamily: resolvedTheme.fontFamily.body,
         headingFont: resolvedTheme.fontFamily.heading,

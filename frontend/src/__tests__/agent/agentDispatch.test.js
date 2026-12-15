@@ -135,4 +135,45 @@ describe("Agent Action Dispatch Logic", () => {
     expect(nextSlides[1].heading).toBe("Key Metrics");
     expect(nextSlides[1].layout).toBe("stat-grid");
   });
+
+  it("should place an attached user image onto a slide and update content-only layout", () => {
+    const initialSlides = [
+      { id: "s1", heading: "Intro", layout: "title-slide", content: ["Hi"] },
+      { id: "s2", heading: "Architecture", layout: "content-only", content: ["Pipeline"] },
+    ];
+
+    const action = {
+      type: "attach_image_to_slide",
+      params: {
+        slideIndex: 1,
+        attachmentId: "img-arch",
+        url: "data:image/png;base64,AAA",
+        thumb: "data:image/jpeg;base64,BBB",
+        alt: "Architecture diagram",
+      },
+    };
+
+    const nextSlides = [...initialSlides];
+    const targetSlide = nextSlides[action.params.slideIndex];
+    const resolvedLayout =
+      action.params.layout ||
+      (targetSlide.layout === "content-only" ? "bullets-image" : undefined);
+
+    nextSlides[action.params.slideIndex] = {
+      ...targetSlide,
+      ...(resolvedLayout
+        ? { layout: resolvedLayout, layoutPattern: resolvedLayout }
+        : {}),
+      image: {
+        url: action.params.url,
+        thumb: action.params.thumb,
+        alt: action.params.alt,
+        source: "user-attachment",
+      },
+    };
+
+    expect(nextSlides[1].layout).toBe("bullets-image");
+    expect(nextSlides[1].image.url).toBe("data:image/png;base64,AAA");
+    expect(nextSlides[1].image.source).toBe("user-attachment");
+  });
 });

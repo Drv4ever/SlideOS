@@ -264,4 +264,17 @@ it("list layouts keep the accent divider", () => {
     expect(odd.image.x).toBeLessThan(2);
     expect(odd.texts[0].x).toBeGreaterThan(odd.image.x + odd.image.w);
   });
+
+  it("title-slide renders extra added text blocks beyond the subtitle and honors overrides", () => {
+    const base = makeSlide("title-slide", "Cover Headline", ["Subtitle line", "Edit text"]);
+    base.design = {
+      overrides: {
+        bullets: [undefined, { x: 1.5, y: 4.8 }],
+      },
+    };
+    const desc = computeSlideLayout(base, theme, meta(0, 1));
+    expect(desc.texts.map((t) => t.text)).toEqual(["Cover Headline", "Subtitle line", "Edit text"]);
+    expect(desc.texts[2].x).toBe(1.5);
+    expect(desc.texts[2].y).toBe(4.8);
+  });
 });

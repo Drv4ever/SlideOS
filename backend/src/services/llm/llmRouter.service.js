@@ -15,6 +15,8 @@ const CLI_PROVIDER_ALIASES = {
   codex: "codex-cli",
   "claude-cli": "claude-cli",
   claude: "claude-cli",
+  "opencode-cli": "opencode-cli",
+  opencode: "opencode-cli",
 };
 
 export function normalizeProviderId(provider = "") {
@@ -233,7 +235,7 @@ export async function testProviderConnection({ providerConfig = null, allowLocal
     systemPrompt: "Respond briefly with OK.",
     messages: [{ role: "user", content: "Reply with the single word: OK" }],
     temperature: 0,
-    maxTokens: 16,
+    maxTokens: 256,
     jsonMode: false,
     stream: false,
     allowLocalCli,

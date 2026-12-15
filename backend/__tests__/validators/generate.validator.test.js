@@ -61,6 +61,34 @@ describe("validateGenerateInput", () => {
       const data = { prompt: "   ", slides: 5, textAmount: "detailed", theme: "cornflower" };
       expect(validateGenerateInput(data)).toBe("Prompt is required");
     });
+
+    test("should allow empty prompt when valid image attachments are provided", () => {
+      const data = {
+        prompt: "",
+        slides: 5,
+        textAmount: "detailed",
+        theme: "cornflower",
+        images: [
+          {
+            id: "img-1",
+            name: "chart.png",
+            dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ",
+          },
+        ],
+      };
+      expect(validateGenerateInput(data)).toBeNull();
+    });
+
+    test("should still require prompt when images array has no valid data URL", () => {
+      const data = {
+        prompt: "   ",
+        slides: 5,
+        textAmount: "detailed",
+        theme: "cornflower",
+        images: [{ id: "img-1", name: "bad.txt", dataUrl: "not-a-data-url" }],
+      };
+      expect(validateGenerateInput(data)).toBe("Prompt is required");
+    });
   });
 
   describe("invalid slides count", () => {

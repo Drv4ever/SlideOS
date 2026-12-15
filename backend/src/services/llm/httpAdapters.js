@@ -1,8 +1,8 @@
 const DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 const FALLBACK_GROQ_MODEL = "openai/gpt-oss-20b";
-const GROQ_VISION_PRIMARY = "meta-llama/llama-4-scout-17b-16e-instruct";
-const GROQ_VISION_FALLBACK = "qwen/qwen3.8-27b";
+const GROQ_VISION_PRIMARY = "qwen/qwen3.8-27b";
+const GROQ_VISION_FALLBACK = "meta-llama/llama-4-scout-17b-16e-instruct";
 const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
 const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
@@ -125,7 +125,10 @@ export function formatAnthropicMessages(messages = []) {
           })),
           {
             type: "text",
-            text: typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+            text:
+              (typeof m.content === "string"
+                ? m.content.trim()
+                : JSON.stringify(m.content)) || "Analyze the attached image(s).",
           },
         ],
       };
@@ -236,7 +239,7 @@ export async function callOpenAiCompatible({
   if (
     isGroq &&
     hasImages &&
-    (!resolvedModel || resolvedModel === DEFAULT_GROQ_MODEL || resolvedModel === FALLBACK_GROQ_MODEL)
+    (!resolvedModel || !/llama-4|vision|qwen3\.8|scout|maverick/i.test(resolvedModel))
   ) {
     resolvedModel = GROQ_VISION_PRIMARY;
   }

@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-const LOCAL_CARDS = ["antigravity-cli", "codex-cli", "claude-cli", "ollama"];
+const LOCAL_CARDS = ["antigravity-cli", "codex-cli", "claude-cli", "opencode-cli", "ollama"];
 const CLOUD_CARDS = ["groq", "gemini", "openai", "anthropic", "custom"];
 
 export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
@@ -102,12 +102,18 @@ export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
   };
 
   const buildConfigPayload = () => {
-    if (provider === "groq" && !apiKey.trim()) {
+    const trimmedModel = model.trim();
+    const defaultGroqModel = PROVIDER_META.groq.defaultModel;
+    if (
+      provider === "groq" &&
+      !apiKey.trim() &&
+      (!trimmedModel || trimmedModel === defaultGroqModel)
+    ) {
       return null;
     }
     return {
       provider,
-      model: model.trim() || PROVIDER_META[provider]?.defaultModel || "",
+      model: trimmedModel || PROVIDER_META[provider]?.defaultModel || "",
       baseUrl: baseUrl.trim(),
       apiKey: apiKey.trim(),
     };
@@ -223,12 +229,15 @@ export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
   };
 
   const needsBridgeSetup =
-    isLocalCliSelected() && !isLocalApiBase();
+    !isLocalApiBase() &&
+    (isLocalCliSelected() ||
+      Boolean(discovery?.bridge?.online) ||
+      Boolean(discovery?.bridge?.authError));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl bg-zinc-950 text-zinc-100 border-zinc-800 p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader className="gap-1.5 pb-3 border-b border-zinc-800">
+      <DialogContent className="sm:max-w-xl bg-zinc-950 text-zinc-100 border-zinc-800 p-0 shadow-2xl max-h-[88vh] flex flex-col overflow-hidden gap-0">
+        <DialogHeader className="gap-1.5 px-6 pt-5 pb-3 border-b border-zinc-800 shrink-0">
           <div className="flex items-center justify-between pr-6">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400">
@@ -258,7 +267,7 @@ export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
           </div>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <div className="space-y-4 px-6 py-4 flex-1 min-h-0 overflow-y-auto">
           {/* Section 1: PC-Authenticated CLIs & Local Models */}
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -376,12 +385,18 @@ export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
                 <Badge
                   variant="outline"
                   className={
-                    discovery?.bridge?.online
-                      ? "border-emerald-500/40 text-emerald-400 text-[10px]"
-                      : "border-amber-500/40 text-amber-400 text-[10px]"
+                    discovery?.bridge?.authError
+                      ? "border-amber-500/40 text-amber-300 text-[10px]"
+                      : discovery?.bridge?.online
+                        ? "border-emerald-500/40 text-emerald-400 text-[10px]"
+                        : "border-amber-500/40 text-amber-400 text-[10px]"
                   }
                 >
-                  {discovery?.bridge?.online ? "Connected" : "Offline"}
+                  {discovery?.bridge?.authError
+                    ? "Token Required"
+                    : discovery?.bridge?.online
+                      ? "Connected"
+                      : "Offline"}
                 </Badge>
               </div>
               <p className="text-[11px] text-zinc-400">
@@ -422,7 +437,7 @@ export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
               Model Identifier
             </label>
             {availableModels.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pb-1">
+              <div className="flex flex-wrap gap-1.5 pb-1 max-h-24 overflow-y-auto pr-1">
                 {availableModels.map((m) => (
                   <button
                     key={m}
@@ -511,12 +526,12 @@ export default function CustomModelDialog({ open, onOpenChange, onSaved }) {
           <div className="p-2.5 rounded-lg bg-zinc-900/50 border border-zinc-800/80 flex items-start gap-2 text-[11px] text-zinc-400">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <span>
-              PC CLI providers execute through the official `agy`, `codex`, or `claude` binary on your machine without copying or storing account passwords.
+              PC CLI providers execute through the official `agy`, `codex`, `claude`, or `opencode` binary on your machine without copying or storing account passwords.
             </span>
           </div>
         </div>
 
-        <DialogFooter className="gap-2 pt-3 border-t border-zinc-800 flex-wrap sm:justify-between">
+        <DialogFooter className="gap-2 px-6 py-3.5 border-t border-zinc-800 flex-wrap sm:justify-between shrink-0 bg-zinc-950">
           <div className="flex items-center gap-2">
             <Button
               type="button"

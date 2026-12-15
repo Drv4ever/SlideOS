@@ -238,7 +238,11 @@ export function SlideStage({ desc, animating, accentFont, bodyFont }) {
         <img
           src={desc.image.src}
           alt=""
-          className="absolute object-cover pointer-events-none"
+          className={`absolute pointer-events-none ${
+            String(desc.image.src || "").startsWith("data:image/")
+              ? "object-contain bg-black/5"
+              : "object-cover"
+          }`}
           style={{
             left: `${pctX(desc.image.x)}%`,
             top: `${pctY(desc.image.y)}%`,

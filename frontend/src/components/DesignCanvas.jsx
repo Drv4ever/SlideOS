@@ -59,23 +59,25 @@ function buildEditMap(desc, roles) {
       kind: "text",
     });
   }
-  if (desc.texts?.[1]) {
+  (desc.texts || []).slice(1).forEach((t, i) => {
     blocks.push({
-      key: "bullet-0",
+      key: `bullet-${i}`,
       role: "bullet",
-      index: 0,
-      box: desc.texts[1],
+      index: i,
+      box: t,
       kind: "text",
     });
-  }
+  });
   (desc.bullets || []).forEach((b, i) => {
     blocks.push({ key: `bullet-${i}`, role: "bullet", index: i, box: b, kind: "text" });
   });
+  const cardBulletOffset = desc.layout === "modern" ? 1 : 0;
   (desc.cards || []).forEach((c, i) => {
+    const bulletIdx = i + cardBulletOffset;
     blocks.push({
-      key: `bullet-${i + 1}`,
+      key: `bullet-${bulletIdx}`,
       role: "bullet",
-      index: i + 1,
+      index: bulletIdx,
       box: c,
       kind: "card",
     });
@@ -108,6 +110,7 @@ export default function DesignCanvas({
   onMove,
   onSize,
   onRemoveImage,
+  scale = 1,
 }) {
   const desc = useMemo(
     () => computeSlideLayout(slide || {}, theme, meta),
@@ -166,11 +169,14 @@ export default function DesignCanvas({
             style={{
               fontSize: (block.box.bodySize || 11) * PX_PER_PT,
               fontFamily: ff(block.box.font || bodyFont),
-              color: "#3A3A3A",
+              color: block.box.bodyColor || theme.textMuted || "#94a3b8",
               whiteSpace: "pre-wrap",
               lineHeight: 1.2,
             }}
             onBlur={(e) => commitEdit(block, `${title}${e.target.innerText ? `\n${e.target.innerText}` : ""}`)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setEditingKey(null);
+            }}
           >
             {body}
           </div>
@@ -264,6 +270,7 @@ export default function DesignCanvas({
                 height: inToPx(block.box.h, "y"),
               }}
               position={{ x: 0, y: 0 }}
+              scale={scale}
               bounds="parent"
               enableResizing={false}
               disableDragging={editingKey === block.key}
@@ -271,7 +278,7 @@ export default function DesignCanvas({
                 onSelect({
                   role: block.role,
                   index: block.index,
-                  size: block.box.size,
+                  size: block.box.size ?? block.box.titleSize,
                   font: block.box.font,
                 })
               }

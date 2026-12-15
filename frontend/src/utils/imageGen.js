@@ -22,21 +22,28 @@ export function buildPollinationsUrl(
   return `${POLLINATIONS_BASE}/${encodeURIComponent(prompt)}?${params.toString()}`;
 }
 
-// Return a usable image URL for the given prompt. Optionally probes the URL so
-// callers can fail fast instead of embedding a broken image.
+// Return a usable image URL for the given prompt. Probes the endpoint when
+// `probe !== false` and throws on explicit HTTP payment/auth failures (e.g. 402)
+// so callers can fall back to stock photography instead of embedding broken URLs.
 export async function generateSlideImage(prompt, opts) {
   const url = buildPollinationsUrl(prompt, opts);
   if (opts?.probe === false) return url;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
     const res = await fetch(url, { method: "HEAD", signal: controller.signal });
-    clearTimeout(timer);
     if (res.ok) return url;
+    if (res.status === 401 || res.status === 402 || res.status === 403 || res.status === 429 || res.status >= 500) {
+      throw new Error(`AI image service returned HTTP ${res.status}`);
+    }
   } catch (err) {
-    // Pollinations can be slow to first generate; fall through to the URL so
-    // the <img> tag gets a chance to load it.
-    console.warn("Pollinations probe failed, returning URL anyway:", err.message);
+    if (err?.message?.startsWith("AI image service returned HTTP")) {
+      throw err;
+    }
+    // Network/CORS timeout on HEAD: return URL so <img> gets a chance to load it.
+    console.warn("Pollinations probe skipped, returning URL:", err.message);
+  } finally {
+    clearTimeout(timer);
   }
   return url;
 }

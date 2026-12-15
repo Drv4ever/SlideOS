@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { useState, useEffect, useMemo, useCallback, memo } from "react";
+import { useState, useEffect, useMemo, useCallback, memo, forwardRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
@@ -37,7 +37,7 @@ function getBulletElement(slide) {
 // (computeSlideLayout -> SlideStage) plus the editable inputs beneath it. Each
 // card only recomputes its layout when its own slide object changes, so typing
 // in one card never recomputes the whole deck.
-const SlideCard = memo(function SlideCard({
+const SlideCard = memo(forwardRef(function SlideCard({
   slide,
   slideIndex,
   total,
@@ -52,7 +52,7 @@ const SlideCard = memo(function SlideCard({
   onMoveSlide,
   onRemix,
   remixing,
-}) {
+}, ref) {
   // Shared pipeline: the same layout engine Present/Export use, directly on the
   // slide data — no intermediate template conversion, one source of truth.
   const desc = useMemo(
@@ -66,6 +66,7 @@ const SlideCard = memo(function SlideCard({
 
   return (
     <motion.div
+      ref={ref}
       layout
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
@@ -94,7 +95,7 @@ const SlideCard = memo(function SlideCard({
           <button
             onClick={() => onMoveSlide(slideIndex, -1)}
             disabled={slideIndex === 0}
-            className="text-muted-foreground/70 hover:text-foreground hover:bg-muted p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted p-1.5 rounded-lg opacity-75 group-hover:opacity-100 transition-all cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed"
             title="Move slide up"
           >
             <ChevronUp className="w-4 h-4" />
@@ -102,7 +103,7 @@ const SlideCard = memo(function SlideCard({
           <button
             onClick={() => onMoveSlide(slideIndex, 1)}
             disabled={slideIndex === total - 1}
-            className="text-muted-foreground/70 hover:text-foreground hover:bg-muted p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted p-1.5 rounded-lg opacity-75 group-hover:opacity-100 transition-all cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed"
             title="Move slide down"
           >
             <ChevronDown className="w-4 h-4" />
@@ -110,7 +111,7 @@ const SlideCard = memo(function SlideCard({
           <button
             onClick={() => onRemix(slideIndex)}
             disabled={remixing}
-            className="text-muted-foreground/70 hover:text-orange-500 hover:bg-orange-500/10 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-wait"
+            className="text-muted-foreground hover:text-orange-500 hover:bg-orange-500/10 p-1.5 rounded-lg opacity-75 group-hover:opacity-100 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-wait"
             title="Redesign this slide with AI"
           >
             {remixing ? (
@@ -121,7 +122,7 @@ const SlideCard = memo(function SlideCard({
           </button>
           <button
             onClick={() => onDeleteSlide(slideIndex)}
-            className="text-muted-foreground/70 hover:text-red-500 hover:bg-destructive/10 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
+            className="text-muted-foreground hover:text-red-500 hover:bg-destructive/10 p-1.5 rounded-lg opacity-75 group-hover:opacity-100 transition-all cursor-pointer"
             title="Delete slide"
           >
             <Trash2 className="w-4 h-4" />
@@ -202,7 +203,7 @@ const SlideCard = memo(function SlideCard({
       </div>
     </motion.div>
   );
-});
+}));
 
 export default function PresentationPreview() {
   const { state } = useLocation();
@@ -344,8 +345,9 @@ export default function PresentationPreview() {
       ...prev,
       {
         id: `slide-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        layout: "header",
+        layout: "content-only",
         heading: "New Slide Title",
+        content: ["New slide point 1"],
         elements: [
           { type: "heading", content: "New Slide Title" },
           { type: "bullet", content: "", items: ["New slide point 1"] },
@@ -529,13 +531,13 @@ export default function PresentationPreview() {
   /* ================= UI ================= */
 
   return (
-    <div className="w-full max-w-4xl mx-auto flex flex-col min-h-screen py-4 px-2 select-none rounded-2xl border border-border/50 bg-card/50">
+    <div className="w-full max-w-4xl mx-auto flex flex-col min-h-screen py-4 px-3 sm:px-4 select-none rounded-2xl border border-border/50 bg-card/50 overflow-x-hidden">
       
       {/* Sticky Editor Control Bar */}
-      <header className="sticky top-0 z-30 bg-muted/90 backdrop-blur-md py-3 border-b border-border/50 mb-6 flex items-center justify-between gap-4 rounded-2xl w-full">
+      <header className="sticky top-0 z-30 bg-muted/90 backdrop-blur-md py-3 px-3 border-b border-border/50 mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl w-full">
         
         {/* Left: Back Arrow + Title Input */}
-        <div className="flex items-center gap-3 overflow-hidden">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-[220px]">
           <button
             onClick={() => navigate("/")}
             title="Back to generator"
@@ -544,12 +546,12 @@ export default function PresentationPreview() {
             <ArrowLeft className="w-5 h-5" />
           </button>
           
-          <div className="flex flex-col overflow-hidden text-left">
+          <div className="flex flex-col overflow-hidden text-left min-w-0 flex-1">
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="text-lg font-bold text-foreground bg-transparent border-b border-transparent focus:border-orange-500/80 outline-none pb-0.5 truncate max-w-md"
+              className="text-lg font-bold text-foreground bg-transparent border-b border-transparent focus:border-orange-500/80 outline-none pb-0.5 truncate w-full"
               placeholder="Presentation Title"
               aria-label="Presentation title"
               title="Click to rename"
@@ -561,7 +563,7 @@ export default function PresentationPreview() {
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2 shrink-0 pr-1">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
           <button
             onClick={undo}
             disabled={!canUndo}
@@ -651,7 +653,7 @@ export default function PresentationPreview() {
                 },
               } 
             })}
-            className="flex items-center gap-1.5 cursor-pointer h-9 px-4 rounded-lg text-sm mr-4"
+            className="flex items-center gap-1.5 cursor-pointer h-9 px-4 rounded-lg text-sm"
           >
             <Play className="w-4 h-4" data-icon="inline-start" />
             <span>Present</span>

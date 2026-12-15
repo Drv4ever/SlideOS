@@ -257,3 +257,28 @@ flowchart LR
   - **Full Thread Control**: Multi-thread chat persistence per deck (`Presentation.copilotThreads` isolated from `/share/:id` public views, plus `localStorage`), **Stop**, **Regenerate**, **Edit & Resend**, **Copy**, **Clear**, slide scope targeting (`Active` / `All` / `Range`), and custom instructions.
   - **Expanded Canvas Tools**: Added `set_column_titles`, `update_theme`, `regenerate_image`, `batch_update_slides`, and `generate_all_speaker_notes`.
 
+---
+
+## 8. Multimodal Image Attachments (`Ctrl+V` Paste, Drag-and-Drop, Upload) & Slide Placement (2026-12)
+
+### 8.1. Problem & User Goals
+Users wanted to paste (`Ctrl+V` screenshots), drag-and-drop, or attach image files directly inside both the **SlideOS Copilot** (`SlideAgentSidebar`) and the **Deck Generator** (`/create`), allowing every supported AI engine to understand visual context (charts, UI mockups, whiteboard photos) **and** optionally place attached user images directly onto slides.
+
+### 8.2. Architectural Decisions ("Why This, Not That")
+- **Client-Side Canvas Resize + Two-Tier Payloads (`imageAttachment.js`)**:
+  - **Decision**: Resize/compress attached PNG/JPG/WebP/GIF images client-side (`maxDim = 1280px`, `MAX_CHAT_IMAGES = 3`, `MAX_RAW_IMAGE_BYTES = 15 MB`) alongside a compact `180px` `thumbDataUrl`. Keep full-resolution `dataUrl` in an in-memory cache (`attachmentCacheRef`) for live vision requests and slide placement, while `stripHeavyImagePayloads()` removes full `dataUrl` strings before persisting `localStorage` or `Presentation.copilotThreads`.
+  - **Why**: Sending 3–4 MB uncompressed screenshots breaks `localStorage` (~5 MB quota) and hits LLM HTTP/Express limits; generating `180px` thumbnails keeps chat thread persistence lightweight without losing visual history in chat bubbles.
+- **Cross-Provider Multimodal Adapter Layer (`httpAdapters.js`, `cliAdapters.js`, `llmRouter.service.js`)**:
+  - **Decision**: Map message `attachments` uniformly across every SlideOS AI provider:
+    - **OpenAI / Gemini / Ollama / Custom OpenAI-compatible**: Converts user messages with attachments into multimodal `content: [{ type: "text" }, { type: "image_url" }]`.
+    - **Groq Free**: Auto-switches text-only models (such as `openai/gpt-oss-120b` or `llama-3.3-70b-versatile`) to `qwen/qwen3.8-27b` (falling back to `meta-llama/llama-4-scout-17b-16e-instruct`) whenever images are present, retrying without `response_format` if strict JSON mode rejects multimodal input.
+    - **Anthropic Messages API**: Parses `dataUrl` via `parseDataUrl()` into native `{ type: "image", source: { type: "base64", media_type, data } }` blocks.
+    - **Codex CLI**: Writes temporary image files and passes `-i <filePath>` flags to `codex exec`.
+    - **Claude Code CLI**: Switches to `--input-format stream-json --output-format json` streaming Anthropic base64 `image` blocks over `stdin`.
+    - **Antigravity CLI (`agy`)**: Writes temporary image files and grants workspace read access with `--add-dir <tempDir>`.
+    - **Text-Only Fallback**: If a non-Groq HTTP endpoint rejects multimodal `image_url` (`400`/`422`), `llmRouter.service.js` invokes a configured vision fallback (`describeImagesForTextFallback`) or passes explicit image metadata so generation degrades gracefully instead of hard-failing.
+- **Two-Way Slide Placement (`attach_image_to_slide` & `sourceAttachmentId`)**:
+  - **Decision**: Assign stable `attachmentId` values to every uploaded/pasted/dropped image, expose them in backend registries (`attachmentRegistry` in `agent.service.js`, `images` map in `generate.controller.js` + `providerService.js`), and add the `attach_image_to_slide` Copilot tool (and `sourceAttachmentId` field in `/generate`).
+  - **Why**: Rather than forcing the LLM to echo megabyte-long base64 strings inside JSON tool calls (which corrupts structured outputs and bloats token counts), the LLM simply cites `attachmentId` and SlideOS resolves the real image client-side/controller-side into `slide.image` (`source: "user-attachment"`), with full `Ctrl+Z` undo/redo support.
+
+

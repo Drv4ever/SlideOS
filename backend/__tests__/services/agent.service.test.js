@@ -322,5 +322,131 @@ describe("agent.service unit tests", () => {
       expect(notesRes.mutation.params.notesByIndex).toHaveLength(2);
       expect(workingDeck.slides[1].speakerNotes).toBe("Note 2");
     });
+
+    it("supports attach_image_to_slide via attachmentRegistry and handles missing IDs gracefully", () => {
+      const workingDeck = {
+        title: "Deck",
+        slides: [{ heading: "S1", layout: "content-only", content: ["Point A"] }],
+      };
+      const attachmentRegistry = new Map([
+        [
+          "img-1",
+          {
+            id: "img-1",
+            name: "architecture.png",
+            dataUrl: "data:image/png;base64,iVBORw0KGgo=",
+            thumbDataUrl: "data:image/jpeg;base64,thumb==",
+          },
+        ],
+      ]);
+
+      const okRes = executeAgentTool({
+        action: {
+          type: "attach_image_to_slide",
+          params: { slideIndex: 0, attachmentId: "img-1", alt: "System Architecture", layout: "bullets-image" },
+        },
+        workingDeck,
+        attachmentRegistry,
+      });
+      expect(okRes.mutation).toEqual({
+        type: "attach_image_to_slide",
+        params: {
+          slideIndex: 0,
+          attachmentId: "img-1",
+          alt: "System Architecture",
+          layout: "bullets-image",
+        },
+      });
+      expect(workingDeck.slides[0].layout).toBe("bullets-image");
+      expect(workingDeck.slides[0].image.url).toBe("data:image/png;base64,iVBORw0KGgo=");
+
+      const missRes = executeAgentTool({
+        action: {
+          type: "attach_image_to_slide",
+          params: { slideIndex: 0, attachmentId: "missing-id" },
+        },
+        workingDeck,
+        attachmentRegistry,
+      });
+      expect(missRes.mutation).toBeNull();
+      expect(missRes.observation).toContain("not found");
+    });
+
+    it("forwards multimodal user attachments to the LLM and executes attach_image_to_slide", async () => {
+      const originalFetch = global.fetch;
+      let capturedBody = null;
+      global.fetch = async (_url, opts) => {
+        capturedBody = JSON.parse(opts.body);
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    status: "done",
+                    thought: "Placing attached chart on slide 1",
+                    reply: "Added your chart to Slide 1.",
+                    actions: [
+                      {
+                        type: "attach_image_to_slide",
+                        params: {
+                          slideIndex: 0,
+                          attachmentId: "att-chart",
+                          alt: "Revenue Chart",
+                          layout: "bullets-image",
+                        },
+                      },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+        };
+      };
+
+      try {
+        const result = await runAgentChat({
+          messages: [
+            {
+              role: "user",
+              content: "Put this chart on slide 1",
+              attachments: [
+                {
+                  id: "att-chart",
+                  name: "revenue.png",
+                  dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==",
+                },
+              ],
+            },
+          ],
+          deck: {
+            title: "Q4",
+            slides: [{ heading: "Revenue", layout: "content-only", content: ["Up 40%"] }],
+          },
+          activeIndex: 0,
+          customModelConfig: { provider: "openai", apiKey: "sk-test", model: "gpt-4o-mini" },
+        });
+
+        expect(capturedBody.messages[1].content).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ type: "image_url" }),
+          ])
+        );
+        expect(result.actions).toHaveLength(1);
+        expect(result.actions[0]).toEqual({
+          type: "attach_image_to_slide",
+          params: {
+            slideIndex: 0,
+            attachmentId: "att-chart",
+            alt: "Revenue Chart",
+            layout: "bullets-image",
+          },
+        });
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
   });
 });

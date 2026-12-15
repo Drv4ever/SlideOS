@@ -14,9 +14,11 @@ import {
   parseAgyOutput,
   parseClaudeOutput,
   parseCodexOutput,
+  parseOpencodeOutput,
   runAntigravityCli,
   runClaudeCli,
   runCodexCli,
+  runOpencodeCli,
 } from "../../src/services/llm/cliAdapters.js";
 
 function createMockChild({ stdoutChunks = [], stderrChunks = [], exitCode = 0, autoClose = true } = {}) {
@@ -227,5 +229,277 @@ describe("cliAdapters", () => {
 
     await expect(promise).rejects.toMatchObject({ name: "AbortError" });
     expect(child.kill).toHaveBeenCalled();
+  });
+
+  test("runCodexCli writes temp image files, passes -i flags, and cleans up temp dir", async () => {
+    const writeSpy = jest.spyOn(fs, "writeFile").mockResolvedValue(undefined);
+    const readSpy = jest.spyOn(fs, "readFile").mockResolvedValue('{"reply":"Saw chart"}');
+    const rmSpy = jest.spyOn(fs, "rm").mockResolvedValue(undefined);
+
+    const child = createMockChild({
+      stdoutChunks: [JSON.stringify({ type: "turn.completed" }) + "\n"],
+    });
+    spawn.mockReturnValue(child);
+
+    const res = await runCodexCli({
+      systemPrompt: "Sys",
+      messages: [
+        {
+          role: "user",
+          content: "Analyze this chart",
+          attachments: [
+            {
+              id: "att-1",
+              name: "chart.png",
+              dataUrl: "data:image/png;base64,aGVsbG8=",
+            },
+          ],
+        },
+      ],
+      model: "gpt-5.4",
+    });
+
+    expect(writeSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/attach-0\.png$/),
+      expect.any(Buffer)
+    );
+    expect(spawn).toHaveBeenCalledWith(
+      expect.stringContaining("codex"),
+      expect.arrayContaining(["exec", "--json", "-i", expect.stringMatching(/attach-0\.png$/)]),
+      expect.objectContaining({ shell: false })
+    );
+    expect(res.content).toBe('{"reply":"Saw chart"}');
+    expect(rmSpy).toHaveBeenCalled();
+
+    writeSpy.mockRestore();
+    readSpy.mockRestore();
+    rmSpy.mockRestore();
+  });
+
+  test("runClaudeCli switches to --input-format stream-json with base64 image blocks", async () => {
+    const child = createMockChild({
+      stdoutChunks: [JSON.stringify({ result: '{"reply":"Claude saw image"}' })],
+    });
+    spawn.mockReturnValue(child);
+
+    const res = await runClaudeCli({
+      systemPrompt: "Sys",
+      messages: [
+        {
+          role: "user",
+          content: "Describe screenshot",
+          attachments: [
+            {
+              id: "att-2",
+              name: "screen.jpg",
+              dataUrl: "data:image/jpeg;base64,/9j/4AAQ",
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(spawn).toHaveBeenCalledWith(
+      expect.stringContaining("claude"),
+      expect.arrayContaining(["--input-format", "stream-json", "--output-format", "json"]),
+      expect.objectContaining({ shell: false })
+    );
+    const stdinObj = JSON.parse(child.stdin.written);
+    expect(stdinObj.type).toBe("user");
+    expect(stdinObj.message.content[0]).toEqual({
+      type: "image",
+      source: {
+        type: "base64",
+        media_type: "image/jpeg",
+        data: "/9j/4AAQ",
+      },
+    });
+    expect(res.content).toBe('{"reply":"Claude saw image"}');
+  });
+
+  test("runAntigravityCli grants --add-dir for temp attachment images and cleans up", async () => {
+    const writeSpy = jest.spyOn(fs, "writeFile").mockResolvedValue(undefined);
+    const rmSpy = jest.spyOn(fs, "rm").mockResolvedValue(undefined);
+
+    const child = createMockChild({
+      stdoutChunks: [JSON.stringify({ result: '{"reply":"AGY saw image"}' })],
+    });
+    spawn.mockReturnValue(child);
+
+    const res = await runAntigravityCli({
+      systemPrompt: "Sys",
+      messages: [
+        {
+          role: "user",
+          content: "Inspect UI mockup",
+          attachments: [
+            {
+              id: "att-3",
+              name: "mockup.webp",
+              dataUrl: "data:image/webp;base64,UklGRg==",
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(writeSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/attach-0\.webp$/),
+      expect.any(Buffer)
+    );
+    expect(spawn).toHaveBeenCalledWith(
+      expect.stringContaining("agy"),
+      expect.arrayContaining(["--add-dir", expect.any(String)]),
+      expect.objectContaining({ shell: false })
+    );
+    expect(res.content).toBe('{"reply":"AGY saw image"}');
+    expect(rmSpy).toHaveBeenCalled();
+
+    writeSpy.mockRestore();
+    rmSpy.mockRestore();
+  });
+
+  test("parseAgyOutput extracts nested agy 1.5 result.response and step_update.text_delta", () => {
+    const wrapped = JSON.stringify({
+      type: "result",
+      result: { response: '{"title":"Clean"}', sessionId: "abc" },
+    });
+    expect(parseAgyOutput(wrapped, false)).toBe('{"title":"Clean"}');
+
+    const ndjson = [
+      JSON.stringify({ step_update: { thought_delta: "Thinking..." } }),
+      JSON.stringify({ step_update: { text_delta: '{"ok":' } }),
+      JSON.stringify({ step_update: { text_delta: "true}" } }),
+      JSON.stringify({ type: "result", result: { response: '{"ok":true}' } }),
+    ].join("\n");
+    expect(parseAgyOutput(ndjson, true)).toBe('{"ok":true}');
+  });
+
+  test("runAntigravityCli writes prompt.txt fallback when prompt exceeds 24KB", async () => {
+    const writeSpy = jest.spyOn(fs, "writeFile").mockResolvedValue(undefined);
+    const rmSpy = jest.spyOn(fs, "rm").mockResolvedValue(undefined);
+    const child = createMockChild({
+      stdoutChunks: [JSON.stringify({ result: { response: '{"title":"Large Deck","slides":[]}' } })],
+    });
+    spawn.mockReturnValue(child);
+
+    const hugePrompt = "A".repeat(25000);
+    const res = await runAntigravityCli({
+      systemPrompt: "Sys",
+      messages: [{ role: "user", content: hugePrompt }],
+      model: "gemini-4-hydrogen-low",
+    });
+
+    expect(writeSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/prompt\.txt$/),
+      expect.stringContaining(hugePrompt),
+      "utf8"
+    );
+    const spawnArgs = spawn.mock.calls[0][1];
+    const pIndex = spawnArgs.indexOf("-p");
+    expect(spawnArgs[pIndex + 1]).toContain("prompt.txt");
+    expect(spawnArgs[pIndex + 1].length).toBeLessThan(500);
+    expect(spawnArgs).toEqual(expect.arrayContaining(["--add-dir", expect.any(String)]));
+    expect(res.content).toBe('{"title":"Large Deck","slides":[]}');
+
+    writeSpy.mockRestore();
+    rmSpy.mockRestore();
+  });
+
+  test("runClaudeCli fails fast on repeated HTTP 503 api_retry stream events", async () => {
+    const origBase = process.env.ANTHROPIC_BASE_URL;
+    process.env.ANTHROPIC_BASE_URL = "https://agentrouter.org";
+
+    const child = createMockChild({ autoClose: false });
+    spawn.mockReturnValue(child);
+
+    const promise = runClaudeCli({
+      systemPrompt: "Sys",
+      messages: [{ role: "user", content: "Hello" }],
+    });
+
+    process.nextTick(() => {
+      child.stdout.emit(
+        "data",
+        Buffer.from(
+          JSON.stringify({
+            type: "system",
+            subtype: "api_retry",
+            attempt: 1,
+            max_retries: 10,
+            error_status: 503,
+            error: "server_error",
+          }) + "\n"
+        )
+      );
+      child.stdout.emit(
+        "data",
+        Buffer.from(
+          JSON.stringify({
+            type: "system",
+            subtype: "api_retry",
+            attempt: 2,
+            max_retries: 10,
+            error_status: 503,
+            error: "server_error",
+          }) + "\n"
+        )
+      );
+    });
+
+    await expect(promise).rejects.toMatchObject({
+      status: 502,
+      code: "CLI_EXEC_FAILED",
+      message: expect.stringContaining("HTTP 503 server_error (https://agentrouter.org)"),
+    });
+    expect(child.kill).toHaveBeenCalled();
+
+    if (origBase === undefined) delete process.env.ANTHROPIC_BASE_URL;
+    else process.env.ANTHROPIC_BASE_URL = origBase;
+  });
+
+  test("parseOpencodeOutput extracts part.text events and runOpencodeCli handles invocation & credential failure", async () => {
+    const ndjson = [
+      JSON.stringify({ type: "step_start" }),
+      JSON.stringify({ type: "text", part: { text: "OK" } }),
+      JSON.stringify({ type: "text", part: { text: "!" } }),
+    ].join("\n");
+    expect(parseOpencodeOutput(ndjson)).toBe("OK!");
+
+    const child = createMockChild({ stdoutChunks: [ndjson] });
+    spawn.mockReturnValue(child);
+    const res = await runOpencodeCli({
+      systemPrompt: "Sys",
+      messages: [{ role: "user", content: "Reply OK" }],
+      model: "opencode/big-pickle",
+    });
+
+    expect(spawn).toHaveBeenCalledWith(
+      expect.stringContaining("opencode"),
+      expect.arrayContaining(["run", "--pure", "--format", "json", "-m", "opencode/big-pickle"]),
+      expect.objectContaining({ shell: false })
+    );
+    expect(res.content).toBe("OK!");
+    expect(res.provider).toBe("opencode-cli");
+
+    const errChild = createMockChild({ autoClose: false });
+    spawn.mockImplementationOnce(() => {
+      setTimeout(() => {
+        errChild.stderr.emit(
+          "data",
+          Buffer.from('level=ERROR service=llm error.error="Invalid credential"\n')
+        );
+      }, 10);
+      return errChild;
+    });
+    const errPromise = runOpencodeCli({
+      systemPrompt: "Sys",
+      messages: [{ role: "user", content: "Fail" }],
+      model: "opencode-go/claude-sonnet-4-6",
+    });
+    await expect(errPromise).rejects.toMatchObject({
+      status: 401,
+      code: "CLI_AUTH_REQUIRED",
+    });
   });
 });

@@ -25,6 +25,8 @@ import { Button } from './ui/button'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogTitle,
 } from './ui/dialog'
 import { AuthForm } from './AuthForm'
 
@@ -104,6 +106,9 @@ export function AppSidebar({ onLogout }) {
             presentationId: record?._id || id,
             title: record?.title || 'Untitled Presentation',
             themeId: record?.theme || 'custom',
+            theme: content.theme || null,
+            fonts: content.fonts || null,
+            copilotThreads: record?.copilotThreads || null,
           },
         })
         return
@@ -116,6 +121,8 @@ export function AppSidebar({ onLogout }) {
           title: record?.title || 'Untitled Presentation',
           themeId: record?.theme || 'cornflower',
           textAmount: content?.textAmount || 'detailed',
+          theme: content?.theme || null,
+          fonts: content?.fonts || null,
         },
       })
     } catch (error) {
@@ -378,6 +385,10 @@ export function AppSidebar({ onLogout }) {
       {/* Dialog for Google Sign In */}
       <Dialog open={showAuthModal} onOpenChange={setShowAuthModal}>
         <DialogContent className="sm:max-w-md p-0 overflow-hidden border-border bg-card">
+          <DialogTitle className="sr-only">Sign in with Google</DialogTitle>
+          <DialogDescription className="sr-only">
+            Optional Google sign-in to sync your presentations across devices.
+          </DialogDescription>
           <AuthForm
             isModal={true}
             onAuthSuccess={() => setShowAuthModal(false)}

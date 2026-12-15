@@ -3,8 +3,8 @@ const MODEL_CONFIG_KEY = "slideos_custom_model_config";
 const BRIDGE_CONFIG_KEY = "slideos_bridge_config";
 const DEFAULT_BRIDGE_URL = "http://127.0.0.1:11435";
 
-export const PC_CLI_PROVIDERS = new Set(["antigravity-cli", "codex-cli", "claude-cli"]);
-export const LOCAL_PROVIDERS = new Set(["antigravity-cli", "codex-cli", "claude-cli", "ollama"]);
+export const PC_CLI_PROVIDERS = new Set(["antigravity-cli", "codex-cli", "claude-cli", "opencode-cli"]);
+export const LOCAL_PROVIDERS = new Set(["antigravity-cli", "codex-cli", "claude-cli", "opencode-cli", "ollama"]);
 
 export const PROVIDER_META = {
   "antigravity-cli": {
@@ -13,7 +13,13 @@ export const PROVIDER_META = {
     badge: "PC Account",
     loginCommand: "agy",
     defaultModel: "default",
-    models: ["default", "gemini-3-pro", "gemini-3-flash"],
+    models: [
+      "default",
+      "gemini-4-hydrogen-high",
+      "gemini-4-hydrogen-xhigh",
+      "gemini-4-hydrogen-medium",
+      "gemini-4-hydrogen-low",
+    ],
   },
   "codex-cli": {
     label: "OpenAI Codex CLI",
@@ -21,7 +27,7 @@ export const PROVIDER_META = {
     badge: "PC Account",
     loginCommand: "codex login",
     defaultModel: "default",
-    models: ["default", "gpt-5.4", "gpt-5.3-codex", "o4-mini"],
+    models: ["default", "gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra"],
   },
   "claude-cli": {
     label: "Claude Code CLI",
@@ -30,6 +36,19 @@ export const PROVIDER_META = {
     loginCommand: "claude auth login",
     defaultModel: "default",
     models: ["default", "sonnet", "opus", "haiku"],
+  },
+  "opencode-cli": {
+    label: "OpenCode CLI",
+    shortLabel: "OpenCode",
+    badge: "PC Account",
+    loginCommand: "opencode auth",
+    defaultModel: "default",
+    models: [
+      "default",
+      "opencode/big-pickle",
+      "opencode/deepseek-v4.1-flash-free",
+      "opencode/hy4-flash-free",
+    ],
   },
   ollama: {
     label: "Ollama",
@@ -163,7 +182,7 @@ export function isLocalProviderConfig(config) {
 }
 
 export function formatActiveEngineLabel(config = getCustomModelConfig()) {
-  if (!config || !config.provider || (config.provider === "groq" && !config.apiKey)) {
+  if (!config || !config.provider) {
     return { label: "Groq Free", model: "gpt-oss-120b", isLocal: false };
   }
   const meta = PROVIDER_META[config.provider] || PROVIDER_META.custom;
@@ -224,10 +243,20 @@ export async function discoverProviders({ force = false } = {}) {
   const bridge = getBridgeConfig();
   const query = force ? "?refresh=1" : "";
 
-  const [backendRes, bridgeHealth] = await Promise.all([
-    fetch(`${API_BASE_URL}/providers/discover${query}`, { headers: getAuthHeaders() })
+  const backendPromise = (() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9500);
+    return fetch(`${API_BASE_URL}/providers/discover${query}`, {
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+    })
       .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null),
+      .catch(() => null)
+      .finally(() => clearTimeout(timer));
+  })();
+
+  const [backendRes, bridgeHealth] = await Promise.all([
+    backendPromise,
     probeBridgeHealth(bridge.url),
   ]);
 
@@ -252,14 +281,30 @@ export async function discoverProviders({ force = false } = {}) {
   const backendProviders = backendRes?.data?.providers || [];
   const bridgeProviders = bridgeDiscovery?.providers || [];
   const bridgeById = new Map(bridgeProviders.map((p) => [p.id, p]));
+  const backendById = new Map(backendProviders.map((p) => [p.id, p]));
 
-  const mergedProviders = (backendProviders.length ? backendProviders : bridgeProviders).map((p) => {
+  const baseList = bridgeProviders.length && !backendProviders.length
+    ? bridgeProviders
+    : backendProviders;
+
+  const seenIds = new Set();
+  const mergedProviders = baseList.map((p) => {
+    seenIds.add(p.id);
     const fromBridge = bridgeById.get(p.id);
-    if (fromBridge && (!p.installed || p.requiresBridge)) {
+    if (fromBridge && (!p.installed || p.requiresBridge || fromBridge.installed)) {
       return { ...fromBridge, viaBridge: true };
     }
     return p;
   });
+
+  // Include any new providers exposed by local slideos-bridge that remote backend doesn't list yet
+  for (const bp of bridgeProviders) {
+    if (!seenIds.has(bp.id)) {
+      const fromBackend = backendById.get(bp.id);
+      mergedProviders.unshift(fromBackend && fromBackend.installed ? fromBackend : { ...bp, viaBridge: true });
+      seenIds.add(bp.id);
+    }
+  }
 
   return {
     localCliEnabled: Boolean(backendRes?.data?.localCliEnabled || bridgeDiscovery?.localCliEnabled),

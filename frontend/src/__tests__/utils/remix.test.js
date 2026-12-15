@@ -111,11 +111,12 @@ describe("remix", () => {
       expect(result[0].elements).toBeDefined();
     });
 
-    it("throws when no valid auth token exists", async () => {
+    it("allows guest requests without a valid JWT by omitting the Authorization header", async () => {
       localStorage.setItem("token", "not-a-jwt");
-      await expect(
-        remixDeck({ slides: [], themeId: "cornflower", textAmount: "detailed" })
-      ).rejects.toThrow("Please login first");
+      const result = await remixDeck({ slides: [], themeId: "cornflower", textAmount: "detailed" });
+      expect(result).toHaveLength(1);
+      const headers = fetch.mock.calls[0][1].headers;
+      expect(headers.Authorization).toBeUndefined();
     });
   });
 

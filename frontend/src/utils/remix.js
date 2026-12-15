@@ -74,11 +74,15 @@ function normalizeRemixSlides(rawSlides) {
 async function callRemix({ slides, prompt, themeId, textAmount, tone, audience, scenario }) {
   const token = localStorage.getItem("token");
   const isLikelyJwt = token && token.split(".").length === 3;
-  if (!isLikelyJwt) {
+  if (token && !isLikelyJwt) {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-    throw new Error("Please login first. Missing or invalid auth token.");
   }
+
+  const headers = {
+    "Content-Type": "application/json",
+    ...(isLikelyJwt ? { Authorization: `Bearer ${token}` } : {}),
+  };
 
   const { ok, status, data } = await generatePresentationWithActiveEngine(
     {
@@ -91,12 +95,7 @@ async function callRemix({ slides, prompt, themeId, textAmount, tone, audience, 
       theme: themePayload(themeId),
       mode: "remix",
     },
-    {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    }
+    { headers }
   );
 
   if (!ok) {

@@ -1,20 +1,16 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route, useLocation, Link } from "react-router-dom";
 import { Header } from './components/Header.jsx';
 import { Footer } from './components/Footer.jsx';
 import { ErrorBoundary } from './components/ErrorBoundary.jsx';
 import { SidebarProvider, SidebarTrigger } from './components/ui/sidebar.jsx';
 import { AppSidebar } from './components/AppSidebar.jsx';
+import { PresentationGenerator } from './components/PresentationGenerator.jsx';
+import MyPresentations from './pages/MyPresentations.jsx';
 import { themes } from './utils/themes';
 
-const PresentationGenerator = lazy(() =>
-  import('./components/PresentationGenerator.jsx').then((m) => ({
-    default: m.PresentationGenerator,
-  }))
-);
 const PresentationPreview = lazy(() => import('./pages/PresentationPreview.jsx'));
 const PresentationView = lazy(() => import('./pages/PresentationView.jsx'));
-const MyPresentations = lazy(() => import('./pages/MyPresentations.jsx'));
 const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
 const ShareView = lazy(() => import('./pages/ShareView.jsx'));
 
@@ -161,6 +157,38 @@ export default function App() {
         <Route
           path="/share/:id"
           element={<ShareView />}
+        />
+
+        {/* Fallback for unknown routes */}
+        <Route
+          path="*"
+          element={
+            <div className="flex-1 flex flex-col items-center justify-center min-h-[50vh] text-center gap-4 px-4">
+              <div className="text-xs font-bold uppercase tracking-widest text-orange-500">
+                404 · Page not found
+              </div>
+              <h1 className="text-2xl font-bold text-foreground">
+                This SlideOS route doesn&apos;t exist
+              </h1>
+              <p className="text-sm text-muted-foreground max-w-md">
+                SlideOS is open without an account — jump straight into the Studio or browse your Library.
+              </p>
+              <div className="flex items-center gap-3 mt-1">
+                <Link
+                  to="/create"
+                  className="bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-colors"
+                >
+                  Open Studio
+                </Link>
+                <Link
+                  to="/my-presentations"
+                  className="border border-border bg-card hover:bg-muted text-foreground text-xs font-semibold px-4 py-2 rounded-xl transition-colors"
+                >
+                  My Library
+                </Link>
+              </div>
+            </div>
+          }
         />
       </Routes>
     </Suspense>

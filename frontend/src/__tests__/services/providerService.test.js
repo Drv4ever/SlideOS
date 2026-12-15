@@ -114,4 +114,66 @@ describe("providerService", () => {
     expect(agy.authenticated).toBe(true);
     expect(agy.viaBridge).toBe(true);
   });
+
+  it("preserves bridge-only providers not listed by remote backend and formats custom Groq model label", async () => {
+    const fetchMock = vi.fn(async (url) => {
+      if (String(url).includes("/providers/discover")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              localCliEnabled: false,
+              providers: [
+                { id: "groq", installed: true, authenticated: true, hasServerKey: true },
+              ],
+            },
+          }),
+        };
+      }
+      if (String(url).endsWith("/health")) {
+        return {
+          ok: true,
+          json: async () => ({ ok: true, requiresToken: false }),
+        };
+      }
+      if (String(url).includes("/v1/providers")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              localCliEnabled: true,
+              providers: [
+                {
+                  id: "opencode-cli",
+                  installed: true,
+                  authenticated: true,
+                  models: ["default", "opencode/big-pickle"],
+                },
+              ],
+            },
+          }),
+        };
+      }
+      return { ok: false };
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await discoverProviders({ force: true });
+    const opencode = result.providers.find((p) => p.id === "opencode-cli");
+    expect(opencode).toBeTruthy();
+    expect(opencode.installed).toBe(true);
+    expect(opencode.viaBridge).toBe(true);
+
+    const { formatActiveEngineLabel } = await import("../../services/providerService.js");
+    const groqLabel = formatActiveEngineLabel({
+      provider: "groq",
+      model: "llama-3.3-70b-versatile",
+    });
+    expect(groqLabel).toEqual({
+      label: "Groq Free",
+      model: "llama-3.3-70b-versatile",
+      isLocal: false,
+    });
+  });
 });

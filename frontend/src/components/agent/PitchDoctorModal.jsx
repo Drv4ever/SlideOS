@@ -82,9 +82,9 @@ export default function PitchDoctorModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl bg-zinc-950 text-zinc-100 border-zinc-800 p-0 overflow-hidden shadow-2xl">
+      <DialogContent className="sm:max-w-2xl max-h-[88vh] flex flex-col gap-0 bg-zinc-950 text-zinc-100 border-zinc-800 p-0 overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="p-6 border-b border-zinc-800 bg-zinc-900/50 flex items-center justify-between">
+        <div className="px-6 py-4 pr-12 border-b border-zinc-800 bg-zinc-900/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
               <Stethoscope className="w-5 h-5" />
@@ -107,7 +107,7 @@ export default function PitchDoctorModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 pr-6">
+          <div className="flex items-center gap-1.5 shrink-0">
             <Button
               variant={includeAiFixes ? "default" : "outline"}
               size="sm"
@@ -141,7 +141,7 @@ export default function PitchDoctorModal({
         </div>
 
         {/* Content Body */}
-        <ScrollArea className="max-h-[75vh] p-6">
+        <ScrollArea className="flex-1 min-h-0 overflow-y-auto p-6">
           {loading ? (
             <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-400">
               <Loader2 className="w-8 h-8 text-emerald-400 animate-spin" />

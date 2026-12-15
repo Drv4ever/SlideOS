@@ -1,9 +1,29 @@
 import { execFile } from "child_process";
+import fs from "fs/promises";
+import os from "os";
+import path from "path";
 import { resolveBinaryCommand, runSpawnedCli } from "./cliAdapters.js";
 
 const DISCOVERY_CACHE_TTL_MS = 15000;
 let cachedDiscovery = null;
 let cachedAt = 0;
+
+const DEFAULT_AGY_MODELS = [
+  "default",
+  "gemini-4-hydrogen-high",
+  "gemini-4-hydrogen-xhigh",
+  "gemini-4-hydrogen-medium",
+  "gemini-4-hydrogen-low",
+];
+
+const DEFAULT_CODEX_MODELS = ["default", "gpt-6-luna", "gpt-5.6-luna", "gpt-5.6-terra"];
+const DEFAULT_CLAUDE_MODELS = ["default", "sonnet", "opus", "haiku"];
+const DEFAULT_OPENCODE_MODELS = [
+  "default",
+  "opencode/big-pickle",
+  "opencode/deepseek-v4.1-flash-free",
+  "opencode/hy4-flash-free",
+];
 
 function checkCommandStatus(execInfo, args, timeoutMs = 5000) {
   return new Promise((resolve) => {
@@ -11,7 +31,7 @@ function checkCommandStatus(execInfo, args, timeoutMs = 5000) {
     execFile(
       execInfo.execPath,
       finalArgs,
-      { timeout: timeoutMs, windowsHide: true },
+      { cwd: os.tmpdir(), timeout: timeoutMs, windowsHide: true },
       (err, stdout, stderr) => {
         resolve({
           ok: !err,
@@ -43,12 +63,26 @@ async function discoverAntigravityCli(forceRefresh) {
       installed: false,
       authenticated: false,
       defaultModel: "default",
-      models: ["default", "gemini-3-pro", "gemini-3-flash"],
+      models: DEFAULT_AGY_MODELS,
       authHint: "Install Antigravity CLI and run `agy` once to sign in.",
     };
   }
 
-  const versionRes = await checkCommandStatus(resolved, ["--version"]);
+  const [versionRes, modelsRes] = await Promise.all([
+    checkCommandStatus(resolved, ["--version"]),
+    checkCommandStatus(resolved, ["models"], 6000),
+  ]);
+
+  const parsedModels = modelsRes.ok
+    ? modelsRes.stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim().split(/\s+/)[0])
+        .filter((slug) => /^[a-z0-9][a-z0-9._-]+$/i.test(slug))
+    : [];
+  const models = parsedModels.length > 0
+    ? ["default", ...new Set(parsedModels)]
+    : DEFAULT_AGY_MODELS;
+
   return {
     id: "antigravity-cli",
     name: "Antigravity CLI (agy)",
@@ -57,9 +91,41 @@ async function discoverAntigravityCli(forceRefresh) {
     authenticated: versionRes.ok ? true : null,
     version: versionRes.stdout.trim() || undefined,
     defaultModel: "default",
-    models: ["default", "gemini-3-pro", "gemini-3-flash"],
+    models,
     authHint: "Uses your signed-in Antigravity CLI session. If unauthenticated, run `agy` in terminal.",
   };
+}
+
+async function readCodexLocalModels() {
+  const codexDir = path.join(os.homedir(), ".codex");
+  const discovered = [];
+
+  try {
+    const configToml = await fs.readFile(path.join(codexDir, "config.toml"), "utf8");
+    const modelMatch = configToml.match(/^\s*model\s*=\s*["']([^"']+)["']/m);
+    if (modelMatch?.[1]) {
+      discovered.push(modelMatch[1].trim());
+    }
+  } catch {
+    // Ignore missing config.toml
+  }
+
+  try {
+    const cacheRaw = await fs.readFile(path.join(codexDir, "models_cache.json"), "utf8");
+    const parsed = JSON.parse(cacheRaw);
+    const cacheModels = Array.isArray(parsed?.models)
+      ? parsed.models.map((m) => m?.slug || m?.id).filter(Boolean)
+      : [];
+    for (const slug of cacheModels) {
+      if (!discovered.includes(slug)) discovered.push(slug);
+    }
+  } catch {
+    // Ignore missing models_cache.json
+  }
+
+  return discovered.length > 0
+    ? ["default", ...new Set(discovered)].slice(0, 12)
+    : DEFAULT_CODEX_MODELS;
 }
 
 async function discoverCodexCli(forceRefresh) {
@@ -72,12 +138,15 @@ async function discoverCodexCli(forceRefresh) {
       installed: false,
       authenticated: false,
       defaultModel: "default",
-      models: ["default", "gpt-5.4", "gpt-5.3-codex", "o4-mini"],
+      models: DEFAULT_CODEX_MODELS,
       authHint: "Install `@openai/codex` and run `codex login` to sign in with ChatGPT.",
     };
   }
 
-  const statusRes = await checkCommandStatus(resolved, ["login", "status"]);
+  const [statusRes, models] = await Promise.all([
+    checkCommandStatus(resolved, ["login", "status"]),
+    readCodexLocalModels(),
+  ]);
   const combined = `${statusRes.stdout}\n${statusRes.stderr}`.toLowerCase();
   const loggedIn =
     statusRes.ok &&
@@ -90,7 +159,7 @@ async function discoverCodexCli(forceRefresh) {
     installed: true,
     authenticated: loggedIn,
     defaultModel: "default",
-    models: ["default", "gpt-5.4", "gpt-5.3-codex", "o4-mini"],
+    models,
     authHint: loggedIn
       ? "Signed in via Codex CLI."
       : "Run `codex login` in your terminal to sign in with your ChatGPT account.",
@@ -107,12 +176,15 @@ async function discoverClaudeCli(forceRefresh) {
       installed: false,
       authenticated: false,
       defaultModel: "default",
-      models: ["default", "sonnet", "opus", "haiku"],
+      models: DEFAULT_CLAUDE_MODELS,
       authHint: "Install Claude Code CLI and run `claude auth login` (or `claude`) to sign in.",
     };
   }
 
-  const statusRes = await checkCommandStatus(resolved, ["auth", "status"]);
+  const [statusRes, settingsRaw] = await Promise.all([
+    checkCommandStatus(resolved, ["auth", "status"]),
+    fs.readFile(path.join(os.homedir(), ".claude", "settings.json"), "utf8").catch(() => ""),
+  ]);
   const combined = `${statusRes.stdout}\n${statusRes.stderr}`;
   let authenticated = null;
   let authMethod = null;
@@ -131,6 +203,19 @@ async function discoverClaudeCli(forceRefresh) {
     }
   }
 
+  const models = [...DEFAULT_CLAUDE_MODELS];
+  try {
+    const settings = settingsRaw ? JSON.parse(settingsRaw) : null;
+    const configured = settings?.model || settings?.env?.ANTHROPIC_MODEL;
+    if (configured && !models.includes(configured)) {
+      models.splice(1, 0, configured);
+    }
+  } catch {
+    // Ignore malformed settings.json
+  }
+
+  const customBase = process.env.ANTHROPIC_BASE_URL ? ` via ${process.env.ANTHROPIC_BASE_URL}` : "";
+
   return {
     id: "claude-cli",
     name: "Claude Code CLI",
@@ -138,11 +223,64 @@ async function discoverClaudeCli(forceRefresh) {
     installed: true,
     authenticated,
     defaultModel: "default",
-    models: ["default", "sonnet", "opus", "haiku"],
+    models,
     authHint:
       authenticated === false
         ? "Run `claude auth login` in your terminal to authenticate."
-        : `Uses your signed-in Claude Code CLI session${authMethod ? ` (${authMethod})` : ""}.`,
+        : `Uses your signed-in Claude Code CLI session${authMethod ? ` (${authMethod}${customBase})` : ""}.`,
+  };
+}
+
+async function discoverOpencodeCli(forceRefresh) {
+  const resolved = await resolveBinaryCommand("opencode", { forceRefresh });
+  if (!resolved?.found) {
+    return {
+      id: "opencode-cli",
+      name: "OpenCode CLI",
+      kind: "cli",
+      installed: false,
+      authenticated: false,
+      defaultModel: "default",
+      models: DEFAULT_OPENCODE_MODELS,
+      authHint: "Install OpenCode (`npm i -g opencode-ai`) and run `opencode auth` to connect providers.",
+    };
+  }
+
+  const [authRes, modelsRes] = await Promise.all([
+    checkCommandStatus(resolved, ["auth", "list"], 7000),
+    checkCommandStatus(resolved, ["models"], 9000),
+  ]);
+
+  const rawModels = modelsRes.ok
+    ? modelsRes.stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => /^[a-z0-9._-]+\/[a-z0-9._:-]+$/i.test(line))
+    : [];
+
+  // Prioritize free OpenCode models and common fast picks without flooding the UI
+  const prioritized = [
+    ...rawModels.filter((m) => m.endsWith("-free") || m === "opencode/big-pickle"),
+    ...rawModels.filter((m) => !m.endsWith("-free") && m !== "opencode/big-pickle"),
+  ];
+  const models = prioritized.length > 0
+    ? ["default", ...new Set(prioritized)].slice(0, 18)
+    : DEFAULT_OPENCODE_MODELS;
+
+  const authText = `${authRes.stdout}\n${authRes.stderr}`;
+  const hasCreds = authRes.ok && /\d+\s+credential|\d+\s+environment|opencode|anthropic|openai/i.test(authText);
+
+  return {
+    id: "opencode-cli",
+    name: "OpenCode CLI",
+    kind: "cli",
+    installed: true,
+    authenticated: hasCreds || rawModels.some((m) => m.startsWith("opencode/")),
+    defaultModel: "default",
+    models,
+    authHint: hasCreds
+      ? "Uses your configured OpenCode CLI providers & free OpenCode Zen models."
+      : "Run `opencode auth login` or use free `opencode/*` models.",
   };
 }
 
@@ -202,7 +340,7 @@ export async function discoverProviders({
     return cachedDiscovery;
   }
 
-  const [agy, codex, claude, ollama] = await Promise.all([
+  const [agy, codex, claude, opencode, ollama] = await Promise.all([
     localCliEnabled
       ? discoverAntigravityCli(force)
       : Promise.resolve({
@@ -213,7 +351,7 @@ export async function discoverProviders({
           authenticated: false,
           requiresBridge: true,
           defaultModel: "default",
-          models: ["default", "gemini-3-pro", "gemini-3-flash"],
+          models: DEFAULT_AGY_MODELS,
           authHint: "Start slideos-bridge on your PC to connect local Antigravity CLI.",
         }),
     localCliEnabled
@@ -226,7 +364,7 @@ export async function discoverProviders({
           authenticated: false,
           requiresBridge: true,
           defaultModel: "default",
-          models: ["default", "gpt-5.4", "gpt-5.3-codex", "o4-mini"],
+          models: DEFAULT_CODEX_MODELS,
           authHint: "Start slideos-bridge on your PC to connect local Codex CLI.",
         }),
     localCliEnabled
@@ -239,8 +377,21 @@ export async function discoverProviders({
           authenticated: false,
           requiresBridge: true,
           defaultModel: "default",
-          models: ["default", "sonnet", "opus", "haiku"],
+          models: DEFAULT_CLAUDE_MODELS,
           authHint: "Start slideos-bridge on your PC to connect local Claude Code CLI.",
+        }),
+    localCliEnabled
+      ? discoverOpencodeCli(force)
+      : Promise.resolve({
+          id: "opencode-cli",
+          name: "OpenCode CLI",
+          kind: "cli",
+          installed: false,
+          authenticated: false,
+          requiresBridge: true,
+          defaultModel: "default",
+          models: DEFAULT_OPENCODE_MODELS,
+          authHint: "Start slideos-bridge on your PC to connect local OpenCode CLI.",
         }),
     localCliEnabled
       ? discoverOllama()
@@ -262,6 +413,7 @@ export async function discoverProviders({
       agy,
       codex,
       claude,
+      opencode,
       ollama,
       {
         id: "groq",

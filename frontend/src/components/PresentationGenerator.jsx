@@ -19,6 +19,7 @@ import {
   FileText,
   X,
   Cpu,
+  ImagePlus,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from './ui/button';
@@ -29,6 +30,12 @@ import { themes } from '../utils/themes';
 import { DECK_TEMPLATES, templateToDeck } from '../utils/deckTemplates';
 import { ThemePreviewDialog } from './ThemePreviewDialog';
 import { extractPdfPayload } from '../utils/pdfProcessor';
+import {
+  MAX_CHAT_IMAGES,
+  extractImagesFromClipboard,
+  extractFilesFromDrop,
+  processImageFiles,
+} from '../utils/imageAttachment';
 import { analyzePdfAttachment } from '../services/pdfService';
 import CustomModelDialog from './agent/CustomModelDialog';
 import {
@@ -51,6 +58,9 @@ export function PresentationGenerator({ onThemeChange }) {
   const [attachedPdf, setAttachedPdf] = useState(null);
   const [isParsingPdf, setIsParsingPdf] = useState(false);
   const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+  const [attachedImages, setAttachedImages] = useState([]);
+  const [isProcessingImages, setIsProcessingImages] = useState(false);
+  const imageInputRef = useRef(null);
   const [previewThemeModal, setPreviewThemeModal] = useState({ isOpen: false, themeId: 'cornflower' });
   const [engineDialogOpen, setEngineDialogOpen] = useState(false);
   const [activeEngine, setActiveEngine] = useState(() => formatActiveEngineLabel());
@@ -149,9 +159,13 @@ export function PresentationGenerator({ onThemeChange }) {
       setScenario('auto');
       setSelectedTheme('cornflower');
       setAttachedPdf(null);
+      setAttachedImages([]);
       setGenerationStatus('');
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
+      }
+      if (imageInputRef.current) {
+        imageInputRef.current.value = '';
       }
     };
     window.addEventListener('reset-generator-state', handleReset);
@@ -246,8 +260,37 @@ export function PresentationGenerator({ onThemeChange }) {
     }
   };
 
+  const handleImagesSelect = async (files) => {
+    if (!files || files.length === 0 || isProcessingImages) return;
+    setIsProcessingImages(true);
+    try {
+      const { added = [], skippedReasons = [] } = await processImageFiles(
+        files,
+        attachedImages.length
+      );
+      if (added.length > 0) {
+        setAttachedImages((prev) => [...prev, ...added].slice(0, MAX_CHAT_IMAGES));
+        toast.success(`Attached ${added.length} image${added.length === 1 ? '' : 's'}`);
+      }
+      skippedReasons.forEach((msg) => toast.error(msg));
+    } finally {
+      setIsProcessingImages(false);
+    }
+  };
+
+  const removeAttachedImage = (id) => {
+    setAttachedImages((prev) => prev.filter((img) => img.id !== id));
+  };
+
   const handleGenerate = async () => {
-    if ((!prompt.trim() && !attachedPdf) || isGenerating || isParsingPdf) return;
+    if (
+      (!prompt.trim() && !attachedPdf && attachedImages.length === 0) ||
+      isGenerating ||
+      isParsingPdf ||
+      isProcessingImages
+    ) {
+      return;
+    }
 
     const token = localStorage.getItem("token");
 
@@ -281,7 +324,11 @@ export function PresentationGenerator({ onThemeChange }) {
       }
 
       setGenerationStatus(
-        attachedPdf ? 'Synthesizing slides & mimicking visuals...' : 'Generating presentation...'
+        attachedPdf
+          ? 'Synthesizing slides & mimicking visuals...'
+          : attachedImages.length > 0
+            ? 'Analyzing attached images & building deck...'
+            : 'Generating presentation...'
       );
 
       const { ok, status, data } = await generatePresentationWithActiveEngine(
@@ -294,6 +341,7 @@ export function PresentationGenerator({ onThemeChange }) {
           scenario,
           theme: currentTheme || selectedTheme,
           ...(pdfContext ? { pdfContext, imageStrategy: 'mimic' } : {}),
+          ...(attachedImages.length > 0 ? { images: attachedImages } : {}),
         },
         {
           headers: {
@@ -323,6 +371,7 @@ export function PresentationGenerator({ onThemeChange }) {
         prompt.trim().slice(0, 60) ||
         data?.data?.title?.slice(0, 60) ||
         attachedPdf?.fileName?.replace(/\.pdf$/i, '').slice(0, 60) ||
+        attachedImages[0]?.name?.replace(/\.[^.]+$/, '').slice(0, 60) ||
         "Untitled Presentation";
 
       let savedPresentationId = null;
@@ -330,7 +379,11 @@ export function PresentationGenerator({ onThemeChange }) {
         const generatedPresentation = data.data;
         const saveResponse = await savePresentation({
           title: resolvedTitle,
-          prompt: prompt.trim() || `PDF: ${attachedPdf?.fileName || 'Document'}`,
+          prompt:
+            prompt.trim() ||
+            (attachedPdf
+              ? `PDF: ${attachedPdf.fileName || 'Document'}`
+              : `Images: ${attachedImages.map((img) => img.name).join(', ')}`),
           content: generatedPresentation,
           theme: selectedTheme,
           slidesCount: Array.isArray(generatedPresentation?.slides)
@@ -362,7 +415,7 @@ export function PresentationGenerator({ onThemeChange }) {
         err.message === "Failed to fetch" ||
         err.message?.includes("fetch");
       const message = isNetworkError
-        ? "Unable to reach the backend server (http://localhost:5000). Please ensure the backend is running."
+        ? `Unable to reach the SlideOS backend (${API_BASE_URL}). Please verify your connection or server status.`
         : (err.message || "Failed to generate presentation");
       toast.error(message);
     } finally {
@@ -459,17 +512,35 @@ export function PresentationGenerator({ onThemeChange }) {
             if (file) handlePdfSelect(file);
           }}
         />
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          multiple
+          aria-label="Attach images"
+          className="hidden"
+          onChange={(e) => {
+            const files = Array.from(e.target.files || []);
+            if (files.length > 0) handleImagesSelect(files);
+            e.target.value = '';
+          }}
+        />
         <div
           onDragOver={(e) => {
             e.preventDefault();
             setIsDraggingPdf(true);
           }}
-          onDragLeave={() => setIsDraggingPdf(false)}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) {
+              setIsDraggingPdf(false);
+            }
+          }}
           onDrop={(e) => {
             e.preventDefault();
             setIsDraggingPdf(false);
-            const file = e.dataTransfer?.files?.[0];
-            if (file) handlePdfSelect(file);
+            const { pdfs, images } = extractFilesFromDrop(e.dataTransfer);
+            if (pdfs[0]) handlePdfSelect(pdfs[0]);
+            if (images.length > 0) handleImagesSelect(images);
           }}
           className={`w-full bg-sidebar-accent border rounded-2xl shadow-[0_25px_50px_-12px_rgba(15,23,42,0.12),0_4px_16px_rgba(15,23,42,0.03)] p-2.5 flex flex-col gap-2 transition-all duration-150 ${
             isDraggingPdf ? 'border-orange-500 ring-2 ring-orange-500/30' : 'border-border/90'
@@ -515,6 +586,46 @@ export function PresentationGenerator({ onThemeChange }) {
             </div>
           )}
 
+          {(attachedImages.length > 0 || isProcessingImages) && (
+            <div className="flex flex-wrap items-center gap-2 px-1.5 pt-1">
+              {attachedImages.map((img) => (
+                <div
+                  key={img.id}
+                  className="group relative flex items-center gap-2 bg-background/80 border border-border/80 rounded-xl p-1.5 pr-7 max-w-[190px]"
+                >
+                  <img
+                    src={img.thumbDataUrl || img.dataUrl}
+                    alt={img.name}
+                    className="w-9 h-9 rounded-lg object-cover shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-foreground truncate">
+                      {img.name}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {img.width}×{img.height}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeAttachedImage(img.id)}
+                    aria-label={`Remove image ${img.name}`}
+                    title="Remove image"
+                    className="absolute right-1.5 top-1.5 p-0.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+              {isProcessingImages && (
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-500" />
+                  <span>Processing image...</span>
+                </div>
+              )}
+            </div>
+          )}
+
           <textarea
             ref={promptInputRef}
             rows={2}
@@ -526,10 +637,19 @@ export function PresentationGenerator({ onThemeChange }) {
                 handleGenerate();
               }
             }}
+            onPaste={(e) => {
+              const pastedImages = extractImagesFromClipboard(e.clipboardData);
+              if (pastedImages.length > 0) {
+                e.preventDefault();
+                handleImagesSelect(pastedImages);
+              }
+            }}
             placeholder={
               attachedPdf
                 ? `Optional instructions for "${attachedPdf.fileName}" (e.g., focus on key metrics)...`
-                : `Message SlideOS or drop a PDF... (Style: ${currentTheme?.name})`
+                : attachedImages.length > 0
+                  ? `Optional instructions for your attached image${attachedImages.length === 1 ? '' : 's'} (e.g., use this visual on slide 2)...`
+                  : `Message SlideOS, paste/drop an image, or drop a PDF... (Style: ${currentTheme?.name})`
             }
             aria-label="Presentation topic or outline"
             className="w-full bg-transparent border-0 text-foreground placeholder-muted-foreground px-2 py-1.5 resize-none text-base leading-relaxed focus-visible:ring-0 focus-visible:rounded-lg outline-none"
@@ -551,6 +671,21 @@ export function PresentationGenerator({ onThemeChange }) {
               >
                 <Paperclip className="w-3.5 h-3.5" />
                 <span>{attachedPdf ? 'PDF Attached' : 'Attach PDF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={isProcessingImages || isGenerating || attachedImages.length >= MAX_CHAT_IMAGES}
+                title={`Attach up to ${MAX_CHAT_IMAGES} images (or paste Ctrl+V / drag & drop)`}
+                className={`p-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold ${
+                  attachedImages.length > 0
+                    ? 'text-orange-500 bg-orange-500/10 border-orange-500/30'
+                    : 'text-muted-foreground hover:text-foreground bg-sidebar-accent hover:bg-sidebar-accent/80 border-border/50'
+                }`}
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>{attachedImages.length > 0 ? `Images (${attachedImages.length})` : 'Add Image'}</span>
               </button>
 
               <button 
@@ -598,11 +733,14 @@ export function PresentationGenerator({ onThemeChange }) {
               <button
                 type="button"
                 onClick={() => setEngineDialogOpen(true)}
-                title="Configure AI Engine (Antigravity, Codex, Claude, Ollama, Groq)"
-                className="p-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground bg-sidebar-accent hover:bg-sidebar-accent/80 border-border/50"
+                title="Configure AI Engine (Antigravity, Codex, Claude, OpenCode, Ollama, Groq)"
+                className="p-2 rounded-xl border transition-all cursor-pointer flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground bg-sidebar-accent hover:bg-sidebar-accent/80 border-border/50 max-w-[260px]"
               >
-                <Cpu className="w-3.5 h-3.5 text-orange-500" />
-                <span>AI: {activeEngine.label}</span>
+                <Cpu className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                <span className="truncate">
+                  AI: {activeEngine.label}
+                  {activeEngine.model ? ` · ${activeEngine.model}` : ""}
+                </span>
               </button>
             </div>
 
@@ -611,10 +749,10 @@ export function PresentationGenerator({ onThemeChange }) {
               <button
                 type="button"
                 onClick={handleGenerate}
-                disabled={(!prompt.trim() && !attachedPdf) || isGenerating || isParsingPdf}
+                disabled={(!prompt.trim() && !attachedPdf && attachedImages.length === 0) || isGenerating || isParsingPdf || isProcessingImages}
                 aria-label="Generate presentation"
                 className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90 ${
-                  (prompt.trim() || attachedPdf) && !isGenerating && !isParsingPdf
+                  (prompt.trim() || attachedPdf || attachedImages.length > 0) && !isGenerating && !isParsingPdf && !isProcessingImages
                     ? 'bg-orange-500 text-white border-t border-white/35 border-x border-white/15 border-b-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(234,88,12,0.3)] hover:bg-orange-600'
                     : 'bg-muted text-muted-foreground/50 cursor-not-allowed border-0'
                 }`}

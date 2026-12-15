@@ -1,24 +1,17 @@
 import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, User as UserIcon } from 'lucide-react';
-import {
-  NavigationMenu,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-  navigationMenuTriggerStyle,
-} from './ui/navigation-menu';
+import { Link, useLocation } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from './ui/dialog';
 import { Button } from './ui/button';
 import { AuthForm } from './AuthForm';
 
 export function Header({ themeColors, isAuthenticated, onLogout }) {
-  const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
@@ -51,23 +44,28 @@ export function Header({ themeColors, isAuthenticated, onLogout }) {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-12">
             {/* Left side: Navigation */}
-            <div className="flex items-center gap-6">
-              <NavigationMenu className="hidden md:flex">
-                <NavigationMenuList>
-                  <NavigationMenuItem>
-                    <NavigationMenuLink asChild className={navigationMenuTriggerStyle()}>
-                      <Link to="/create">New Deck</Link>
-                    </NavigationMenuLink>
-                  </NavigationMenuItem>
-
-                  <NavigationMenuItem>
-                    <NavigationMenuLink asChild className={navigationMenuTriggerStyle()}>
-                      <Link to="/my-presentations">Library</Link>
-                    </NavigationMenuLink>
-                  </NavigationMenuItem>
-                </NavigationMenuList>
-              </NavigationMenu>
-            </div>
+            <nav aria-label="Workspace" className="hidden md:flex items-center gap-1.5">
+              <Link
+                to="/create"
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  location.pathname === '/create' || location.pathname === '/generator'
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-accent/60'
+                }`}
+              >
+                New Deck
+              </Link>
+              <Link
+                to="/my-presentations"
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  location.pathname === '/my-presentations'
+                    ? 'bg-accent text-accent-foreground'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-accent/60'
+                }`}
+              >
+                Library
+              </Link>
+            </nav>
 
             {/* Right side: Google Auth (Optional) or User Profile */}
             <div className="flex items-center gap-3">
@@ -140,6 +138,10 @@ export function Header({ themeColors, isAuthenticated, onLogout }) {
       {/* Optional Google Sign-In Dialog Modal */}
       <Dialog open={showAuthModal} onOpenChange={setShowAuthModal}>
         <DialogContent className="sm:max-w-md p-0 overflow-hidden border-border bg-card">
+          <DialogTitle className="sr-only">Sign in with Google</DialogTitle>
+          <DialogDescription className="sr-only">
+            Optional Google sign-in to sync your presentations across devices.
+          </DialogDescription>
           <AuthForm
             isModal={true}
             onAuthSuccess={() => setShowAuthModal(false)}

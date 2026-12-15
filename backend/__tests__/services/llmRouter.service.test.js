@@ -7,6 +7,7 @@ import {
   invokeLLM,
   normalizeProviderConfig,
   providerSupportsVision,
+  providerSupportsChatImages,
   testProviderConnection,
 } from "../../src/services/llm/llmRouter.service.js";
 
@@ -107,5 +108,40 @@ describe("llmRouter.service", () => {
     );
     expect(res.ok).toBe(true);
     expect(res.reply).toBe("OK");
+  });
+
+  test("providerSupportsChatImages enables chat/prompt images for both HTTP and CLI providers", () => {
+    expect(providerSupportsChatImages({ provider: "antigravity-cli" })).toBe(true);
+    expect(providerSupportsChatImages({ provider: "codex-cli" })).toBe(true);
+    expect(providerSupportsChatImages({ provider: "claude-cli" })).toBe(true);
+    expect(providerSupportsChatImages({ provider: "opencode-cli" })).toBe(true);
+    expect(providerSupportsChatImages({ provider: "groq" })).toBe(true);
+  });
+
+  test("normalizes opencode aliases and treats opencode-cli as text+chat-image CLI provider", () => {
+    expect(normalizeProviderConfig({ provider: "opencode" }).provider).toBe("opencode-cli");
+    expect(normalizeProviderConfig({ provider: "opencode-cli" }).provider).toBe("opencode-cli");
+    expect(providerSupportsVision({ provider: "opencode-cli" })).toBe(false);
+  });
+
+  test("testProviderConnection allocates at least 256 tokens for Groq reasoning models", async () => {
+    const origGroqKey = process.env.GROQ_API_KEY;
+    process.env.GROQ_API_KEY = "gsk-test-key";
+    global.fetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: "OK" } }] }),
+    });
+
+    const res = await testProviderConnection({
+      providerConfig: { provider: "groq", model: "openai/gpt-oss-120b" },
+    });
+
+    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+    expect(body.max_completion_tokens ?? body.max_tokens).toBeGreaterThanOrEqual(256);
+    expect(res.ok).toBe(true);
+    expect(res.reply).toBe("OK");
+
+    if (origGroqKey === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = origGroqKey;
   });
 });

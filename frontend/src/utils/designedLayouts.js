@@ -309,13 +309,15 @@ function applyOverrides(desc, overrides) {
     if (o.size !== undefined) c.titleSize = o.size;
     if (o.font !== undefined) c.font = o.font;
   });
-  // subtitle / intro text block (texts[1]) is bullet 0
-  if (bullets[0] && desc.texts?.[1]) {
-    if (bullets[0].x !== undefined) desc.texts[1].x = bullets[0].x;
-    if (bullets[0].y !== undefined) desc.texts[1].y = bullets[0].y;
-    if (bullets[0].size !== undefined) desc.texts[1].size = bullets[0].size;
-    if (bullets[0].font !== undefined) desc.texts[1].font = bullets[0].font;
-  }
+  // subtitle / intro / extra text blocks: texts[1 + i] -> bullets[i]
+  (desc.texts || []).slice(1).forEach((t, i) => {
+    const o = bullets[i];
+    if (!o) return;
+    if (o.x !== undefined) t.x = o.x;
+    if (o.y !== undefined) t.y = o.y;
+    if (o.size !== undefined) t.size = o.size;
+    if (o.font !== undefined) t.font = o.font;
+  });
 }
 
 // Canonical outline shape for editors that work in {heading, content[]}.
@@ -412,20 +414,25 @@ export function addSlideRoleBullet(slide, value = "New point") {
     (e) => e.type === "text" && e.content !== undefined
   );
   if (textEls.length > 0) {
+    const headingText = textEls.find((e) => e.bold) || textEls[0];
+    const restCount = textEls.filter((el) => el.id !== headingText?.id).length;
     next.elements = [
       ...elements,
       {
-        id: `bullet-${Date.now()}`,
+        id: `bullet-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: "text",
         content: value,
         x: 120,
-        y: 0,
+        y: 160 + restCount * 56,
         width: 800,
         height: 36,
         fontSize: 22,
         bold: false,
       },
     ];
+    if (Array.isArray(slide.content)) {
+      next.content = [...slide.content, value];
+    }
     return next;
   }
   const bulletEl = elements.find((e) => e.type === "bullet");
@@ -679,10 +686,27 @@ function headingText(text, size, y, w, color, font, align) {
   };
 }
 
+function extraTexts(bullets, theme, { x = MARGIN_LEFT, yStart = 4.9, w = FULL_W, color, align = "left" } = {}) {
+  return (bullets || []).slice(1).map((text, i) => ({
+    text,
+    x,
+    y: Math.min(SLIDE_H - 0.45, yStart + i * 0.4),
+    w,
+    h: 0.38,
+    size: 16,
+    font: theme.bodyFont,
+    bold: false,
+    color: color || theme.text,
+    align,
+    valign: "top",
+  }));
+}
+
 // ---------------------------------------------------------------- layouts
 
 function titleSlide(roles, theme, background) {
   const panel = imageBlock(roles);
+  const textW = panel.image ? CONTENT_W : FULL_W;
   return {
     background,
     texts: [
@@ -704,6 +728,7 @@ function titleSlide(roles, theme, background) {
             },
           ]
         : []),
+      ...extraTexts(roles.bullets, theme, { yStart: 4.95, w: textW }),
     ],
     ...panel,
   };

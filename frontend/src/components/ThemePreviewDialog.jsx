@@ -221,7 +221,7 @@ export function ThemePreviewDialog({
                         style={{ background: palette.surface }}
                         title="Surface"
                       />
-                      <span className="text-[10px] text-muted-foreground font-mono ml-auto">
+                      <span className="text-[10px] text-muted-foreground font-mono ml-auto truncate max-w-[110px]" title={theme.fontFamily.heading}>
                         {theme.fontFamily.heading}
                       </span>
                     </div>
@@ -320,38 +320,46 @@ export function ThemePreviewDialog({
                   <Palette className="w-3.5 h-3.5 text-orange-500" />
                   Color Palette
                 </span>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="w-3.5 h-3.5 rounded-md border border-black/10 shrink-0"
-                      style={{ background: designTheme.primary }}
-                    />
-                    <span className="text-muted-foreground text-[11px]">Primary:</span>
-                    <span className="font-mono font-bold text-[11px] text-foreground">{designTheme.primary}</span>
+                <div className="flex flex-col gap-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-3.5 h-3.5 rounded-md border border-black/10 shrink-0"
+                        style={{ background: designTheme.primary }}
+                      />
+                      <span className="text-muted-foreground text-[11px] truncate">Primary</span>
+                    </div>
+                    <span className="font-mono font-bold text-[11px] text-foreground shrink-0">{designTheme.primary}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="w-3.5 h-3.5 rounded-md border border-black/10 shrink-0"
-                      style={{ background: designTheme.accent }}
-                    />
-                    <span className="text-muted-foreground text-[11px]">Accent:</span>
-                    <span className="font-mono font-bold text-[11px] text-foreground">{designTheme.accent}</span>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-3.5 h-3.5 rounded-md border border-black/10 shrink-0"
+                        style={{ background: designTheme.accent }}
+                      />
+                      <span className="text-muted-foreground text-[11px] truncate">Accent</span>
+                    </div>
+                    <span className="font-mono font-bold text-[11px] text-foreground shrink-0">{designTheme.accent}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="w-3.5 h-3.5 rounded-md border border-black/10 shrink-0"
-                      style={{ background: designTheme.background }}
-                    />
-                    <span className="text-muted-foreground text-[11px]">Background:</span>
-                    <span className="font-mono font-bold text-[11px] text-foreground">{designTheme.background}</span>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-3.5 h-3.5 rounded-md border border-black/10 shrink-0"
+                        style={{ background: designTheme.background }}
+                      />
+                      <span className="text-muted-foreground text-[11px] truncate">Background</span>
+                    </div>
+                    <span className="font-mono font-bold text-[11px] text-foreground shrink-0">{designTheme.background}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="w-3.5 h-3.5 rounded-md border border-black/10 shrink-0"
-                      style={{ background: designTheme.surface }}
-                    />
-                    <span className="text-muted-foreground text-[11px]">Card Surface:</span>
-                    <span className="font-mono font-bold text-[11px] text-foreground">{designTheme.surface}</span>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-3.5 h-3.5 rounded-md border border-black/10 shrink-0"
+                        style={{ background: designTheme.surface }}
+                      />
+                      <span className="text-muted-foreground text-[11px] truncate">Card Surface</span>
+                    </div>
+                    <span className="font-mono font-bold text-[11px] text-foreground shrink-0">{designTheme.surface}</span>
                   </div>
                 </div>
               </div>
